@@ -328,6 +328,30 @@ export default function Chat() {
       borderColor: colors.border,
     },
     
+    // Natural conversation button styles
+    naturalConversationButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginRight: 8,
+      borderWidth: 2,
+      shadowColor: colors.primary,
+      shadowOffset: { width: 0, height: 2 },
+      shadowOpacity: 0.3,
+      shadowRadius: 4,
+      elevation: 4,
+    },
+    naturalConversationButtonActive: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    naturalConversationButtonInactive: {
+      backgroundColor: colors.surfaceVariant,
+      borderColor: colors.border,
+    },
+    
     // Push-to-talk modal styles
     voiceModalOverlay: {
       flex: 1,
@@ -462,6 +486,7 @@ export default function Chat() {
   const [showDocumentModal, setShowDocumentModal] = useState(false);
   const [showVoicePopup, setShowVoicePopup] = useState(false);
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [isNaturalConversationMode, setIsNaturalConversationMode] = useState(false);
   const flatListRef = useRef<FlatList>(null);
   const [autoRecord, setautoRecord] = useState(false)
   const messageCache = useRef<Map<string, ChatMessage[]>>(new Map());
@@ -973,6 +998,34 @@ useEffect(() => {
     }
   };
 
+  const toggleNaturalConversationMode = async () => {
+    if (!currentSession?.id) {
+      Alert.alert('Error', 'No active session. Please start a new chat session first.');
+      return;
+    }
+
+    try {
+      const newMode = !isNaturalConversationMode;
+      setIsNaturalConversationMode(newMode);
+      
+      if (newMode) {
+        console.log('🗣️ Starting natural conversation mode...');
+        // Show the voice popup with natural conversation enabled
+        setShowVoicePopup(true);
+        setIsRecordingVoice(true);
+      } else {
+        console.log('🛑 Stopping natural conversation mode...');
+        // Close voice popup and stop any ongoing conversation
+        setShowVoicePopup(false);
+        setIsRecordingVoice(false);
+      }
+    } catch (error) {
+      console.error('❌ Error toggling natural conversation mode:', error);
+      Alert.alert('Error', 'Failed to toggle natural conversation mode');
+      setIsNaturalConversationMode(false);
+    }
+  };
+
   const startContinuousVoiceMode = async () => {
     try {
       if (!currentSession?.id) {
@@ -1366,6 +1419,24 @@ useEffect(() => {
           
 
           <View style={styles.inputContainer}>
+            {/* Natural Conversation Button - Far left */}
+            <TouchableOpacity
+              style={[
+                styles.naturalConversationButton,
+                isNaturalConversationMode 
+                  ? styles.naturalConversationButtonActive 
+                  : styles.naturalConversationButtonInactive
+              ]}
+              onPress={toggleNaturalConversationMode}
+              activeOpacity={0.7}
+            >
+              <MaterialIcons 
+                name={isNaturalConversationMode ? "chat" : "chat-bubble-outline"} 
+                size={22} 
+                color={isNaturalConversationMode ? 'white' : colors.primary} 
+              />
+            </TouchableOpacity>
+
             {/* Voice Button - Left of input */}
             <TouchableOpacity
               style={styles.voiceButton}
@@ -1434,6 +1505,9 @@ useEffect(() => {
           onRequestClose={() => {
             setShowVoicePopup(false);
             setIsRecordingVoice(false);
+            if (isNaturalConversationMode) {
+              setIsNaturalConversationMode(false);
+            }
           }}
         >
           <View style={styles.voiceModalOverlay}>
@@ -1442,12 +1516,20 @@ useEffect(() => {
               onPress={() => {
                 setShowVoicePopup(false);
                 setIsRecordingVoice(false);
+                if (isNaturalConversationMode) {
+                  setIsNaturalConversationMode(false);
+                }
               }}
             />
             <View style={styles.voiceModalContainer}>
-              <Text style={styles.voiceModalTitle}>Voice Message</Text>
+              <Text style={styles.voiceModalTitle}>
+                {isNaturalConversationMode ? 'Natural Conversation' : 'Voice Message'}
+              </Text>
               <Text style={styles.voiceModalSubtitle}>
-                {isRecordingVoice ? 'Release to send' : 'Hold to record'}
+                {isNaturalConversationMode 
+                  ? 'Speak naturally - I\'ll respond when you pause' 
+                  : (isRecordingVoice ? 'Release to send' : 'Hold to record')
+                }
               </Text>
               
               {/* Big Push-to-Talk Button with Fire Wave Effects */}
@@ -1535,17 +1617,24 @@ useEffect(() => {
                   onVoiceMessage={handleVoiceMessage}
                   onRecordingStateChange={setIsRecordingVoice}
                   disabled={isLoading}
-                  autoRecording={autoRecord}
-                 
+                  autoRecording={isNaturalConversationMode || autoRecord}
+                  naturalConversation={isNaturalConversationMode || autoRecord} // Enable natural conversation when button is active or auto-record is on
                 />
               </View>
               </View>
               
               <TouchableOpacity
                 style={styles.voiceModalCancelButton}
-                onPress={() => setShowVoicePopup(false)}
+                onPress={() => {
+                  setShowVoicePopup(false);
+                  if (isNaturalConversationMode) {
+                    setIsNaturalConversationMode(false);
+                  }
+                }}
               >
-                <Text style={styles.voiceModalCancelText}>Cancel</Text>
+                <Text style={styles.voiceModalCancelText}>
+                  {isNaturalConversationMode ? 'Stop Conversation' : 'Cancel'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>

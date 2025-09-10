@@ -1212,6 +1212,7 @@ interface VoiceChatProps {
   onVoiceMessage?: (userText: string, aiText: string, audioData: ArrayBuffer) => void;
   onRecordingStateChange?: (isRecording: boolean) => void;
   autoRecording?: boolean;
+  naturalConversation?: boolean; // New prop for natural conversation mode
   disabled?: boolean;
 }
 
@@ -1220,6 +1221,7 @@ export function VoiceChat({
   onVoiceMessage, 
   onRecordingStateChange,
   autoRecording,
+  naturalConversation = false,
   disabled = false
 }: VoiceChatProps) {
   const { colors } = useTheme();
@@ -1229,6 +1231,8 @@ export function VoiceChat({
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [isVoiceModeEnabled, setIsVoiceModeEnabled] = useState(false);
   const [supportedAudioFormat, setSupportedAudioFormat] = useState<string | null>(null);
+  const [isInNaturalConversation, setIsInNaturalConversation] = useState(false);
+  const [conversationStatus, setConversationStatus] = useState<string>('Ready to chat');
 
   const voiceService = useRef<VoiceService>(new VoiceService());
   const recordingAnimation = useRef(new Animated.Value(0)).current;
@@ -1305,9 +1309,22 @@ export function VoiceChat({
     console.log('hi i pressed')
    if (autoRecording && hasPermission  ) {
     console.log('hi im inside')
-      handleVoiceButtonPress();
+      if (naturalConversation) {
+        startNaturalConversationMode();
+      } else {
+        handleVoiceButtonPress();
+      }
     }
   }, [hasPermission])
+
+  // Effect to start natural conversation mode when enabled
+  useEffect(() => {
+    if (naturalConversation && hasPermission && sessionId && !isInNaturalConversation) {
+      startNaturalConversationMode();
+    } else if (!naturalConversation && isInNaturalConversation) {
+      stopNaturalConversationMode();
+    }
+  }, [naturalConversation, hasPermission, sessionId]);
   
   // Fire-like recording animation
   useEffect(() => {
@@ -1435,9 +1452,93 @@ export function VoiceChat({
     }
   };
 
+  const startNaturalConversationMode = async () => {
+    if (!sessionId || !hasPermission || isInNaturalConversation) return;
+
+    try {
+      console.log('🗣️ Starting natural conversation mode...');
+      setIsInNaturalConversation(true);
+      setConversationStatus('Starting conversation...');
+
+      // Start the natural conversation using the voice service
+      await voiceService.current.startNaturalConversation(sessionId, (message) => {
+        console.log('📢 Natural conversation message received:', message);
+        
+        // Update UI states
+        if (message.userText) {
+          setIsRecording(false);
+          setIsProcessing(true);
+          onRecordingStateChange?.(false);
+          setConversationStatus('AI is thinking...');
+        }
+        
+        if (message.aiText) {
+          setIsProcessing(false);
+          setIsPlaying(true);
+          setConversationStatus('Playing response...');
+        }
+        
+        // Notify parent component
+        if (onVoiceMessage && message.userText && message.aiText) {
+          onVoiceMessage(message.userText, message.aiText, message.audioData);
+        }
+        
+        // Update status when complete
+        setTimeout(() => {
+          setIsPlaying(false);
+          setConversationStatus('Listening... speak naturally');
+        }, 500);
+      });
+
+      setConversationStatus('Listening... speak naturally');
+      console.log('✅ Natural conversation mode started!');
+
+    } catch (error) {
+      console.error('❌ Error starting natural conversation:', error);
+      setIsInNaturalConversation(false);
+      setConversationStatus('Error starting conversation');
+    }
+  };
+
+  const stopNaturalConversationMode = async () => {
+    if (!isInNaturalConversation) return;
+
+    try {
+      console.log('🛑 Stopping natural conversation mode...');
+      await voiceService.current.stopNaturalConversation();
+      
+      setIsInNaturalConversation(false);
+      setIsRecording(false);
+      setIsProcessing(false);
+      setIsPlaying(false);
+      setConversationStatus('Ready to chat');
+      
+      onRecordingStateChange?.(false);
+      
+      console.log('✅ Natural conversation mode stopped');
+    } catch (error) {
+      console.error('❌ Error stopping natural conversation:', error);
+      setConversationStatus('Error stopping conversation');
+    }
+  };
+
   const handleVoiceButtonPress = async () => {
     if (disabled) return;
 
+    // If in natural conversation mode, toggle it off
+    if (isInNaturalConversation) {
+      await stopNaturalConversationMode();
+      return;
+    }
+
+    // If natural conversation is enabled, start it instead of manual recording
+    if (naturalConversation && sessionId && hasPermission) {
+      await startNaturalConversationMode();
+      return;
+    }
+
+    // Continue with manual voice button press logic (non-natural conversation mode)
+    
     // Check if we have a supported audio format on web
     if (Platform.OS === 'web' && !supportedAudioFormat) {
       alert(
@@ -1570,6 +1671,16 @@ export function VoiceChat({
     if (disabled || !hasPermission || (Platform.OS === 'web' && !supportedAudioFormat)) {
       return styles.disabledButton;
     }
+    if (isInNaturalConversation && (isRecording || isProcessing || isPlaying)) {
+      // In natural conversation, show active state during any activity
+      if (isRecording) return styles.recordingButton;
+      if (isProcessing) return styles.processingButton;
+      if (isPlaying) return styles.playingButton;
+    }
+    if (isInNaturalConversation) {
+      // Special style for natural conversation listening mode
+      return styles.recordingButton; // Show as active when in natural conversation
+    }
     if (isRecording) return styles.recordingButton;
     if (isProcessing) return styles.processingButton;
     if (isPlaying) return styles.playingButton;
@@ -1579,6 +1690,11 @@ export function VoiceChat({
   const getButtonIcon = () => {
     if (!hasPermission || (Platform.OS === 'web' && !supportedAudioFormat)) {
       return 'mic-off';
+    }
+    if (isInNaturalConversation) {
+      if (isProcessing) return '🤔'; // Thinking emoji
+      if (isPlaying) return 'volume-up';
+      return 'chat'; // Show chat icon when in natural conversation
     }
     if (isRecording) return 'stop';
     if (isProcessing) return '🤔'; // Thinking emoji
@@ -1591,9 +1707,13 @@ export function VoiceChat({
       return 'Audio recording not supported in this browser';
     }
     if (!hasPermission) return 'Tap to enable microphone';
+    if (isInNaturalConversation) {
+      return conversationStatus; // Use the dynamic conversation status
+    }
     if (isRecording) return 'Recording... tap to stop';
     if (isProcessing) return 'AI is thinking...';
     if (isPlaying) return 'Playing response...';
+    if (naturalConversation) return 'Tap to start natural conversation';
     return 'Tap to speak';
   };
 

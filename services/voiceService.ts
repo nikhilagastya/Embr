@@ -28,9 +28,9 @@ export class VoiceService {
   private isContinuousMode = false;
   private silenceTimeout: NodeJS.Timeout | null = null;
   private volumeThreshold = 0.02; // Improved silence threshold (higher to avoid noise)
-  private silenceDelay = 2000; // 2 seconds of silence before auto-processing (faster response)
-  private minRecordingDuration = 1000; // Minimum 1 second recording before processing (faster)
-  private maxRecordingDuration = 30000; // Maximum 30 seconds per recording (shorter for better UX)
+  private silenceDelay = 1000; // 1.5 seconds of silence before auto-processing (faster response)
+  private minRecordingDuration = 800; // Minimum 800ms recording before processing (faster)
+  private maxRecordingDuration = 10000; // Maximum 30 seconds per recording (shorter for better UX)
   private recordingStartTime: number = 0;
   private onContinuousMessage?: (message: any) => void;
   private continuousSessionId?: string;
@@ -39,10 +39,10 @@ export class VoiceService {
   private voiceDetectionInterval: NodeJS.Timeout | null = null;
   private recentVolumeReadings: number[] = []; // Rolling average of volume levels
   private volumeHistorySize = 10; // Keep last 10 readings
-  private speechStartThreshold = 0.03; // Threshold to detect speech start
-  private speechEndThreshold = 0.015; // Lower threshold to detect speech end
+  private speechStartThreshold = 0.025; // Threshold to detect speech start (slightly lower for sensitivity)
+  private speechEndThreshold = 0.002; // Lower threshold to detect speech end
   private consecutiveSilentChecks = 0; // Count consecutive silent intervals
-  private maxSilentChecks = 6; // Number of consecutive silent checks before processing (2 seconds at 300ms intervals)
+  private maxSilentChecks = 5; // Number of consecutive silent checks before processing (1.5 seconds at 300ms intervals)
 
   /**
    * Initialize voice service and request microphone permissions
@@ -1069,8 +1069,8 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
       
       console.log('🎤 Processing continuous recording...');
       
-      // Process the audio
-      const result = await this.sendAudioForProcessing(audioUri, this.continuousSessionId);
+      // Process the audio using the same method as non-conversational mode
+      const result = await VoiceService.processVoiceMessage(audioUri);
       
       // Notify the UI component
       if (this.onContinuousMessage && result.success) {
@@ -1089,9 +1089,9 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
       // Restart listening if still in continuous mode
       if (this.isContinuousMode) {
         setTimeout(() => {
-          console.log('🔄 Restarting listening...');
+          console.log('🔄 Restarting listening for continued conversation...');
           this.startContinuousRecording();
-        }, 500); // Small delay before restarting
+        }, 300); // Shorter delay for more natural flow
       }
       
     } catch (error) {
@@ -1104,64 +1104,6 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
     }
   }
 
-  /**
-   * Send audio for processing (extracted from existing processVoiceMessage)
-   */
-  private async sendAudioForProcessing(audioUri: string, sessionId: string): Promise<any> {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      throw new Error('No active session');
-    }
-
-    const formData = new FormData();
-
-    // Read and convert audio file to base64
-    const base64String = await FileSystem.readAsStringAsync(audioUri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-    
-    console.log('🔧 Base64 string length:', base64String.length);
-
-    // Send the file for multer to handle (use proper format based on recording settings)
-    formData.append('audio', {
-      uri: audioUri,
-      type: 'audio/wav',
-      name: 'recording.wav',
-    } as any);
-    
-    // Also send base64 string in the body
-    formData.append('base64String', base64String);
-
-    const response = await fetch(`${MCP_BASE_URL}/conversation/speak`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${session.access_token}`,
-      },
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const audioData = await response.arrayBuffer();
-    const userText = response.headers.get('X-User-Text') || '';
-    const aiText = response.headers.get('X-AI-Text') || '';
-    const toolUsed = response.headers.get('X-Tool-Used') || '';
-
-    console.log('🔊 Received audio response:', audioData.byteLength, 'bytes');
-    console.log('🎤 User said:', userText);
-    console.log('🧠 AI responded:', aiText);
-
-    return {
-      success: true,
-      audioData,
-      userText,
-      aiText,
-      toolUsed,
-    };
-  }
 
   /**
    * Play audio response
@@ -1200,5 +1142,251 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
    */
   getIsContinuousMode(): boolean {
     return this.isContinuousMode;
+  }
+
+  /**
+   * Start natural conversation mode - automatically handles speech detection and AI responses
+   */
+  async startNaturalConversation(sessionId: string, onMessage: (message: any) => void): Promise<void> {
+    try {
+      console.log('🗣️ Starting natural conversation mode...');
+      
+      // Set up conversation
+      this.isContinuousMode = true;
+      this.continuousSessionId = sessionId;
+      this.onContinuousMessage = onMessage;
+      
+      // Enable conversation mode on backend
+      await VoiceService.enableConversationMode(sessionId);
+      
+      // Start the conversational loop
+      await this.beginConversationLoop();
+      
+      console.log('✅ Natural conversation started - speak naturally!');
+    } catch (error) {
+      console.error('❌ Error starting natural conversation:', error);
+      this.isContinuousMode = false;
+      throw error;
+    }
+  }
+
+  /**
+   * Begin the main conversation loop
+   */
+  private async beginConversationLoop(): Promise<void> {
+    if (!this.isContinuousMode) return;
+    
+    try {
+      console.log('👂 Ready to listen - speak when you want to chat!');
+      
+      // Start recording with enhanced silence detection
+      this.recordingStartTime = Date.now();
+      this.lastSpeechDetectedTime = Date.now();
+      
+      await this.startRecording();
+      
+      // Start enhanced voice activity detection
+      this.startEnhancedVoiceDetection();
+      
+    } catch (error) {
+      console.error('❌ Error in conversation loop:', error);
+      if (this.isContinuousMode) {
+        setTimeout(() => this.beginConversationLoop(), 2000);
+      }
+    }
+  }
+
+  /**
+   * Enhanced voice activity detection for natural conversation
+   */
+  private startEnhancedVoiceDetection(): void {
+    if (!this.recording) return;
+    
+    console.log('🎤 Starting enhanced voice detection for natural conversation...');
+    
+    // Clear any existing detection
+    if (this.voiceDetectionInterval) {
+      clearInterval(this.voiceDetectionInterval);
+    }
+    
+    // Reset detection state
+    this.consecutiveSilentChecks = 0;
+    this.recentVolumeReadings = [];
+    
+    const checkInterval = 250; // Check every 250ms for more responsive detection
+    
+    const detectVoiceActivity = async () => {
+      if (!this.isContinuousMode || !this.isRecording || !this.recording) {
+        if (this.voiceDetectionInterval) {
+          clearInterval(this.voiceDetectionInterval);
+          this.voiceDetectionInterval = null;
+        }
+        return;
+      }
+      
+      try {
+        const status = await this.recording.getStatusAsync();
+        const currentTime = Date.now();
+        const recordingDuration = currentTime - this.recordingStartTime;
+        
+        // Safety: Auto-process if recording too long
+        if (recordingDuration > this.maxRecordingDuration) {
+          console.log('⏰ Max recording duration reached - processing...');
+          this.processCurrentSpeech();
+          return;
+        }
+        
+        // Don't process if too short
+        if (recordingDuration < this.minRecordingDuration) {
+          return;
+        }
+        
+        // Enhanced voice activity detection
+        if (status.isRecording && status.metering !== undefined) {
+          const currentVolume = Math.abs(status.metering || 0);
+          
+          // Update volume history
+          this.recentVolumeReadings.push(currentVolume);
+          if (this.recentVolumeReadings.length > this.volumeHistorySize) {
+            this.recentVolumeReadings.shift();
+          }
+          
+          // Calculate dynamic thresholds based on recent activity
+          const avgVolume = this.recentVolumeReadings.reduce((a, b) => a + b, 0) / this.recentVolumeReadings.length;
+          const maxRecentVolume = Math.max(...this.recentVolumeReadings);
+          
+          // Adaptive threshold based on ambient noise
+          const dynamicThreshold = Math.max(this.speechEndThreshold, avgVolume * 0.3);
+          
+          const isSpeaking = currentVolume > dynamicThreshold && currentVolume > this.speechEndThreshold;
+          
+          if (isSpeaking) {
+            // Reset silence counter and update last speech time
+            this.consecutiveSilentChecks = 0;
+            this.lastSpeechDetectedTime = currentTime;
+            
+            // Log speech activity for debugging
+            if (maxRecentVolume > this.speechStartThreshold) {
+              console.log(`🎙️ Active speech detected (vol: ${currentVolume.toFixed(4)}, avg: ${avgVolume.toFixed(4)})`);
+            }
+          } else {
+            // Increment silence counter
+            this.consecutiveSilentChecks++;
+            
+            // Check if we should process (user stopped speaking)
+            if (this.consecutiveSilentChecks >= this.maxSilentChecks) {
+              const silenceDuration = currentTime - this.lastSpeechDetectedTime;
+              
+              if (silenceDuration >= this.silenceDelay && maxRecentVolume > this.speechStartThreshold) {
+                console.log(`🤫 Speech completed after ${recordingDuration}ms (silence: ${silenceDuration}ms) - processing...`);
+                this.processCurrentSpeech();
+                return;
+              }
+            }
+          }
+        } else if (status.isRecording) {
+          // Fallback detection when metering unavailable
+          if (status.durationMillis > this.lastSpeechDetectedTime + 1000) {
+            this.consecutiveSilentChecks++;
+            
+            if (this.consecutiveSilentChecks >= this.maxSilentChecks) {
+              console.log(`🤫 Speech completed (fallback detection) - processing...`);
+              this.processCurrentSpeech();
+              return;
+            }
+          }
+        }
+        
+      } catch (error) {
+        console.error('❌ Error in voice detection:', error);
+        setTimeout(() => {
+          if (this.isContinuousMode && this.isRecording) {
+            this.processCurrentSpeech();
+          }
+        }, 1000);
+      }
+    };
+    
+    // Start voice detection loop
+    this.voiceDetectionInterval = setInterval(detectVoiceActivity, checkInterval);
+  }
+
+  /**
+   * Process the current speech and continue the conversation
+   */
+  private async processCurrentSpeech(): Promise<void> {
+    try {
+      // Stop current recording
+      const audioUri = await this.stopRecording();
+      
+      if (!audioUri || !this.continuousSessionId) return;
+      
+      console.log('🎤 Processing speech for natural conversation...');
+      
+      // Process the audio using the same method as non-conversational mode
+      const result = await VoiceService.processVoiceMessage(audioUri);
+      
+      // Notify the UI
+      if (this.onContinuousMessage && result.success) {
+        this.onContinuousMessage({
+          userText: result.userText,
+          aiText: result.aiText,
+          audioData: result.audioData,
+        });
+      }
+      
+      // Play AI response
+      if (result.success && result.audioData) {
+        console.log('🔊 Playing AI response...');
+        await this.playAudioResponse(result.audioData);
+        console.log('✅ AI response played - ready for your next input');
+      }
+      
+      // Continue the conversation loop
+      if (this.isContinuousMode) {
+        setTimeout(() => {
+          console.log('🔄 Continuing conversation - you can speak again!');
+          this.beginConversationLoop();
+        }, 500); // Brief pause before listening again
+      }
+      
+    } catch (error) {
+      console.error('❌ Error processing current speech:', error);
+      
+      // Retry conversation loop on error
+      if (this.isContinuousMode) {
+        setTimeout(() => this.beginConversationLoop(), 2000);
+      }
+    }
+  }
+
+  /**
+   * Stop natural conversation mode
+   */
+  async stopNaturalConversation(): Promise<void> {
+    try {
+      console.log('🛑 Stopping natural conversation...');
+      
+      this.isContinuousMode = false;
+      
+      // Clear detection intervals
+      if (this.voiceDetectionInterval) {
+        clearInterval(this.voiceDetectionInterval);
+        this.voiceDetectionInterval = null;
+      }
+      
+      // Stop current recording
+      if (this.isRecording) {
+        await this.stopRecording();
+      }
+      
+      // Disable conversation mode
+      await VoiceService.disableConversationMode();
+      
+      console.log('✅ Natural conversation stopped');
+    } catch (error) {
+      console.error('❌ Error stopping natural conversation:', error);
+      throw error;
+    }
   }
 }
