@@ -22,15 +22,16 @@ export interface ConversationStatus {
 export class VoiceService {
   private recording: Audio.Recording | null = null;
   private sound: Audio.Sound | null = null;
+  private static currentPlayingSound: Audio.Sound | null = null; // Static for global access
   private isRecording = false;
   private isInitialized = false;
   private lastRecordingUri: string | null = null;
   private isContinuousMode = false;
   private silenceTimeout: NodeJS.Timeout | null = null;
   private volumeThreshold = 0.02; // Improved silence threshold (higher to avoid noise)
-  private silenceDelay = 1000; // 1.5 seconds of silence before auto-processing (faster response)
-  private minRecordingDuration = 800; // Minimum 800ms recording before processing (faster)
-  private maxRecordingDuration = 10000; // Maximum 30 seconds per recording (shorter for better UX)
+  private silenceDelay = 600; // Further reduced to 600ms for very sensitive detection
+  private minRecordingDuration = 500; // Reduced to 500ms for faster response
+  private maxRecordingDuration = 8000; // Reduced to 8 seconds for quicker processing
   private recordingStartTime: number = 0;
   private onContinuousMessage?: (message: any) => void;
   private continuousSessionId?: string;
@@ -38,11 +39,14 @@ export class VoiceService {
   private recordingStatus: any = null; // Store recording status for voice level monitoring
   private voiceDetectionInterval: NodeJS.Timeout | null = null;
   private recentVolumeReadings: number[] = []; // Rolling average of volume levels
-  private volumeHistorySize = 10; // Keep last 10 readings
-  private speechStartThreshold = 0.025; // Threshold to detect speech start (slightly lower for sensitivity)
-  private speechEndThreshold = 0.002; // Lower threshold to detect speech end
+  private volumeHistorySize = 5; // Further reduced for more responsive detection
+  private speechStartThreshold = 0.015; // Even lower for more sensitive speech start detection
+  private speechEndThreshold = 0.0008; // Much more sensitive threshold to detect speech end
   private consecutiveSilentChecks = 0; // Count consecutive silent intervals
-  private maxSilentChecks = 5; // Number of consecutive silent checks before processing (1.5 seconds at 300ms intervals)
+  private maxSilentChecks = 2; // Reduced to 2 for fastest processing (600ms at 300ms intervals)
+  private static onPlaybackStateChange?: (isPlaying: boolean) => void; // Callback for playback state
+  private static onRecordingStateChange?: (isRecording: boolean) => void; // Callback for recording state
+  private static onProcessingStateChange?: (isProcessing: boolean) => void; // Callback for processing state
 
   /**
    * Initialize voice service and request microphone permissions
@@ -92,6 +96,16 @@ export class VoiceService {
   static async stopAudioPlayback(){
     try {
       console.log('🛑 Stopping any ongoing audio playback...');
+      
+      // Stop and unload the current playing sound
+      if (VoiceService.currentPlayingSound) {
+        await VoiceService.currentPlayingSound.stopAsync();
+        await VoiceService.currentPlayingSound.unloadAsync();
+        VoiceService.currentPlayingSound = null;
+        console.log('✅ Current audio stopped and unloaded');
+      }
+      
+      // Reset audio mode for recording
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
@@ -99,6 +113,12 @@ export class VoiceService {
         staysActiveInBackground: false,
         shouldDuckAndroid: true,
       });
+      
+      // Notify UI that playback stopped
+      if (VoiceService.onPlaybackStateChange) {
+        VoiceService.onPlaybackStateChange(false);
+      }
+      
       console.log('✅ Audio playback stopped');
     }
     catch(e){
@@ -237,6 +257,8 @@ export class VoiceService {
         web: {
           mimeType: 'audio/webm',
           bitsPerSecond: 128000,
+          isMeteringEnabled: true,
+
         },
       };
 
@@ -244,6 +266,12 @@ export class VoiceService {
   
       this.recording = recording;
       this.isRecording = true;
+      
+      // Notify UI that recording started
+      if (VoiceService.onRecordingStateChange) {
+        VoiceService.onRecordingStateChange(true);
+      }
+      
       console.log("🎤 Started recording");
     } catch (error) {
       console.error("❌ Error starting recording:", error);
@@ -264,6 +292,11 @@ export class VoiceService {
       const uri = this.recording.getURI();
       
       this.isRecording = false;
+      
+      // Notify UI that recording stopped
+      if (VoiceService.onRecordingStateChange) {
+        VoiceService.onRecordingStateChange(false);
+      }
       
       if (!uri) {
         throw new Error('Recording failed - no URI available');
@@ -296,6 +329,12 @@ export class VoiceService {
       console.error('❌ Error stopping recording:', error);
       this.isRecording = false;
       this.recording = null;
+      
+      // Notify UI that recording stopped due to error
+      if (VoiceService.onRecordingStateChange) {
+        VoiceService.onRecordingStateChange(false);
+      }
+      
       throw error;
     }
   }
@@ -555,6 +594,11 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
       }
 
       console.log('🎤 Sending audio for processing...', audioUri);
+      
+      // Notify UI that processing started
+      if (VoiceService.onProcessingStateChange) {
+        VoiceService.onProcessingStateChange(true);
+      }
 
       // Create FormData for file upload
       const formData = new FormData();
@@ -651,6 +695,11 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
         console.log('🎤 User said:', userText);
         console.log('🧠 AI responded:', aiText);
 
+        // Notify UI that processing completed successfully
+        if (VoiceService.onProcessingStateChange) {
+          VoiceService.onProcessingStateChange(false);
+        }
+
         return {
           success: true,
           audioData: audioData.buffer,
@@ -669,6 +718,11 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
         console.log('🎤 User said:', userText);
         console.log('🧠 AI responded:', aiText);
 
+        // Notify UI that processing completed successfully (legacy path)
+        if (VoiceService.onProcessingStateChange) {
+          VoiceService.onProcessingStateChange(false);
+        }
+
         return {
           success: true,
           audioData,
@@ -679,6 +733,12 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
       }
     } catch (error) {
       console.error('❌ Error processing voice message:', error);
+      
+      // Notify UI that processing failed
+      if (VoiceService.onProcessingStateChange) {
+        VoiceService.onProcessingStateChange(false);
+      }
+      
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Voice processing failed',
@@ -687,11 +747,14 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
   }
 
   /**
-   * Play audio response using Expo AV
+   * Play audio response using Expo AV with interrupt capability
    */
   static async playAudioResponse(audioData: ArrayBuffer): Promise<void> {
     try {
       console.log('🔊 Playing audio response');
+      
+      // Stop any currently playing audio first
+      await VoiceService.stopAudioPlayback();
       
       // Convert ArrayBuffer to base64 for mobile platforms
       const base64Audio = Buffer.from(audioData).toString('base64');
@@ -703,23 +766,52 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
         { shouldPlay: true, volume: 1.0 }
       );
       
+      // Store reference for interruption capability
+      VoiceService.currentPlayingSound = sound;
+      
+      // Notify UI that playback started
+      if (VoiceService.onPlaybackStateChange) {
+        VoiceService.onPlaybackStateChange(true);
+      }
+      
       // Wait for playback to complete
       return new Promise((resolve, reject) => {
         sound.setOnPlaybackStatusUpdate((status) => {
           if (status.isLoaded) {
             if (status.didJustFinish) {
+              // Clean up when finished
               sound.unloadAsync().catch(console.error);
+              VoiceService.currentPlayingSound = null;
+              
+              // Notify UI that playback finished
+              if (VoiceService.onPlaybackStateChange) {
+                VoiceService.onPlaybackStateChange(false);
+              }
+              
               resolve();
             }
           } else if (status.error) {
             console.error('❌ Audio playback error:', status.error);
             sound.unloadAsync().catch(console.error);
+            VoiceService.currentPlayingSound = null;
+            
+            // Notify UI that playback stopped due to error
+            if (VoiceService.onPlaybackStateChange) {
+              VoiceService.onPlaybackStateChange(false);
+            }
+            
             reject(new Error(status.error));
           }
         });
       });
     } catch (error) {
       console.error('❌ Error playing audio:', error);
+      
+      // Notify UI that playback failed
+      if (VoiceService.onPlaybackStateChange) {
+        VoiceService.onPlaybackStateChange(false);
+      }
+      
       throw error;
     }
   }
@@ -956,7 +1048,7 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
     this.consecutiveSilentChecks = 0;
     this.recentVolumeReadings = [];
     
-    const statusCheckInterval = 300; // Check every 300ms for responsive detection
+    const statusCheckInterval = 200; // Check every 200ms for very responsive detection
     
     const checkVoiceActivity = async () => {
       if (!this.isContinuousMode || !this.isRecording || !this.recording) {
@@ -1001,21 +1093,27 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
           // Calculate average volume over recent readings
           const avgVolume = this.recentVolumeReadings.reduce((a, b) => a + b, 0) / this.recentVolumeReadings.length;
           
-          // Enhanced voice activity detection
-          const isSpeaking = avgVolume > this.speechEndThreshold;
+          // Enhanced voice activity detection with adaptive thresholds
+          const dynamicSpeechThreshold = Math.max(this.speechEndThreshold, avgVolume * 0.1);
+          const isSpeaking = currentVolume > dynamicSpeechThreshold && avgVolume > this.speechEndThreshold;
           
           if (isSpeaking) {
             // Reset silence counter when speech is detected
             this.consecutiveSilentChecks = 0;
             this.lastSpeechDetectedTime = currentTime;
-            console.log(`🎙️ Voice activity detected (volume: ${avgVolume.toFixed(4)}) at ${recordingDuration}ms`);
+            console.log(`🎙️ Voice activity detected (vol: ${currentVolume.toFixed(4)}, avg: ${avgVolume.toFixed(4)}) at ${recordingDuration}ms`);
           } else {
             // Increment silence counter
             this.consecutiveSilentChecks++;
             
-            // Process after enough consecutive silent checks
-            if (this.consecutiveSilentChecks >= this.maxSilentChecks) {
-              console.log(`🤫 Silence detected after ${recordingDuration}ms - processing complete speech...`);
+            // More sensitive processing - check if we had recent speech activity
+            const timeSinceLastSpeech = currentTime - this.lastSpeechDetectedTime;
+            const hasRecentSpeech = this.recentVolumeReadings.some(vol => vol > this.speechStartThreshold);
+            
+            // Process after fewer silent checks if we had good speech activity
+            if (this.consecutiveSilentChecks >= this.maxSilentChecks || 
+                (hasRecentSpeech && timeSinceLastSpeech > this.silenceDelay)) {
+              console.log(`🤫 Silence detected after ${recordingDuration}ms (silent checks: ${this.consecutiveSilentChecks}, time since speech: ${timeSinceLastSpeech}ms) - processing...`);
               this.processContinuousRecording();
               return;
             }
@@ -1145,6 +1243,34 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
   }
 
   /**
+   * Set callback for playback state changes
+   */
+  static setPlaybackStateCallback(callback: (isPlaying: boolean) => void): void {
+    VoiceService.onPlaybackStateChange = callback;
+  }
+
+  /**
+   * Set callback for recording state changes
+   */
+  static setRecordingStateCallback(callback: (isRecording: boolean) => void): void {
+    VoiceService.onRecordingStateChange = callback;
+  }
+
+  /**
+   * Set callback for processing state changes
+   */
+  static setProcessingStateCallback(callback: (isProcessing: boolean) => void): void {
+    VoiceService.onProcessingStateChange = callback;
+  }
+
+  /**
+   * Check if audio is currently playing
+   */
+  static isAudioPlaying(): boolean {
+    return VoiceService.currentPlayingSound !== null;
+  }
+
+  /**
    * Start natural conversation mode - automatically handles speech detection and AI responses
    */
   async startNaturalConversation(sessionId: string, onMessage: (message: any) => void): Promise<void> {
@@ -1213,7 +1339,7 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
     this.consecutiveSilentChecks = 0;
     this.recentVolumeReadings = [];
     
-    const checkInterval = 250; // Check every 250ms for more responsive detection
+    const checkInterval = 150; // Check every 150ms for ultra-responsive detection
     
     const detectVoiceActivity = async () => {
       if (!this.isContinuousMode || !this.isRecording || !this.recording) {
@@ -1255,8 +1381,8 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
           const avgVolume = this.recentVolumeReadings.reduce((a, b) => a + b, 0) / this.recentVolumeReadings.length;
           const maxRecentVolume = Math.max(...this.recentVolumeReadings);
           
-          // Adaptive threshold based on ambient noise
-          const dynamicThreshold = Math.max(this.speechEndThreshold, avgVolume * 0.3);
+          // Very sensitive adaptive threshold
+          const dynamicThreshold = Math.max(this.speechEndThreshold, avgVolume * 0.15);
           
           const isSpeaking = currentVolume > dynamicThreshold && currentVolume > this.speechEndThreshold;
           
@@ -1273,15 +1399,16 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
             // Increment silence counter
             this.consecutiveSilentChecks++;
             
-            // Check if we should process (user stopped speaking)
-            if (this.consecutiveSilentChecks >= this.maxSilentChecks) {
-              const silenceDuration = currentTime - this.lastSpeechDetectedTime;
-              
-              if (silenceDuration >= this.silenceDelay && maxRecentVolume > this.speechStartThreshold) {
-                console.log(`🤫 Speech completed after ${recordingDuration}ms (silence: ${silenceDuration}ms) - processing...`);
-                this.processCurrentSpeech();
-                return;
-              }
+            // More aggressive processing conditions
+            const silenceDuration = currentTime - this.lastSpeechDetectedTime;
+            const hasSignificantSpeech = maxRecentVolume > this.speechStartThreshold;
+            
+            // Process if we have enough silence OR if silence duration exceeds threshold with any speech
+            if (this.consecutiveSilentChecks >= this.maxSilentChecks || 
+                (hasSignificantSpeech && silenceDuration >= this.silenceDelay)) {
+              console.log(`🤫 Speech completed after ${recordingDuration}ms (silence: ${silenceDuration}ms, checks: ${this.consecutiveSilentChecks}) - processing...`);
+              this.processCurrentSpeech();
+              return;
             }
           }
         } else if (status.isRecording) {

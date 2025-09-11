@@ -1235,6 +1235,9 @@ export function VoiceChat({
   const [conversationStatus, setConversationStatus] = useState<string>('Ready to chat');
   const [audioLevel, setAudioLevel] = useState<number>(0);
   const [microphoneStream, setMicrophoneStream] = useState<MediaStream | null>(null);
+  const [availableVoices, setAvailableVoices] = useState<Array<{name: string; displayName: string}>>([]);
+  const [selectedVoice, setSelectedVoice] = useState<string>('');
+  const [showVoiceSelector, setShowVoiceSelector] = useState(false);
 
   const voiceService = useRef<VoiceService>(new VoiceService());
   const recordingAnimation = useRef(new Animated.Value(0)).current;
@@ -1324,11 +1327,62 @@ export function VoiceChat({
     ripple3: {
       borderColor: 'rgba(255, 215, 0, 0.5)',
     },
+    voiceControls: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginTop: 8,
+      justifyContent: 'center',
+    },
+    voiceButton: {
+      paddingHorizontal: 8,
+      paddingVertical: 4,
+      backgroundColor: colors.surfaceVariant,
+      borderRadius: 12,
+      marginHorizontal: 4,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    voiceButtonActive: {
+      backgroundColor: colors.primary + '20',
+      borderColor: colors.primary,
+    },
+    voiceButtonText: {
+      fontSize: 10,
+      color: colors.textSecondary,
+      fontWeight: '600',
+    },
+    voiceButtonTextActive: {
+      color: colors.primary,
+    },
   });
 
   // Initialize voice service and check permissions
   useEffect(() => {
     initializeVoiceService();
+    
+    // Set up state callbacks
+    VoiceService.setPlaybackStateCallback((isPlaying: boolean) => {
+      console.log('🔊 Playback state changed:', isPlaying);
+      setIsPlaying(isPlaying);
+    });
+
+    VoiceService.setRecordingStateCallback((isRecording: boolean) => {
+      console.log('🎤 Recording state changed:', isRecording);
+      setIsRecording(isRecording);
+      onRecordingStateChange?.(isRecording);
+    });
+
+    VoiceService.setProcessingStateCallback((isProcessing: boolean) => {
+      console.log('⚙️ Processing state changed:', isProcessing);
+      setIsProcessing(isProcessing);
+    });
+    
+    return () => {
+      // Clean up callbacks on unmount
+      VoiceService.setPlaybackStateCallback(() => {});
+      VoiceService.setRecordingStateCallback(() => {});
+      VoiceService.setProcessingStateCallback(() => {});
+    };
   }, []);
 
   useEffect(() => {
@@ -1559,6 +1613,9 @@ export function VoiceChat({
       setHasPermission(permission);
 
       if (permission) {
+        // Load available voices
+        await loadAvailableVoices();
+        
         // Enable voice mode automatically when permissions are granted
         if (sessionId) {
           const result = await VoiceService.enableConversationMode(sessionId);
@@ -1570,6 +1627,32 @@ export function VoiceChat({
     } catch (error) {
       console.error('❌ Error initializing voice service:', error);
       setHasPermission(false);
+    }
+  };
+
+  const loadAvailableVoices = async () => {
+    try {
+      const result = await VoiceService.getAvailableVoices();
+      if (result.success && result.voices) {
+        setAvailableVoices(result.voices);
+        if (result.voices.length > 0 && !selectedVoice) {
+          setSelectedVoice(result.voices[0].name);
+        }
+      }
+    } catch (error) {
+      console.warn('⚠️ Could not load available voices:', error);
+    }
+  };
+
+  const changeVoice = async (voiceName: string) => {
+    try {
+      const result = await VoiceService.setVoice(voiceName);
+      if (result.success) {
+        setSelectedVoice(voiceName);
+        console.log('✅ Voice changed to:', voiceName);
+      }
+    } catch (error) {
+      console.warn('⚠️ Failed to change voice:', error);
     }
   };
 
@@ -1699,16 +1782,21 @@ export function VoiceChat({
       return;
     }
 
-    // If processing or playing, do nothing
-    if (isProcessing ) {
+    // If processing, do nothing
+    if (isProcessing) {
       return;
     }
-    if( isPlaying ) {
-      // Stop playback if user taps while playing
+    
+    // If playing, stop playback and start recording (tap-to-stop functionality)
+    if (isPlaying) {
+      console.log('👆 User tapped to stop audio and start recording');
       await VoiceService.stopAudioPlayback();
-      setIsPlaying(false);
-      setIsRecording(true);
-      onRecordingStateChange?.(true);
+      // Note: setIsPlaying(false) will be called by the callback
+      
+      // Start recording immediately after stopping playback
+      setTimeout(async () => {
+        await startRecording();
+      }, 100); // Small delay to ensure audio cleanup
       return;
     }
 
@@ -1735,8 +1823,7 @@ export function VoiceChat({
         }
       }
       
-      setIsRecording(true);
-      onRecordingStateChange?.(true);
+      // Note: setIsRecording will be called by VoiceService callback
       console.log('🎤 Started recording...');
     } catch (error) {
       console.error('❌ Error starting recording:', error);
@@ -1761,10 +1848,6 @@ export function VoiceChat({
 
   const stopRecording = async () => {
     try {
-      setIsRecording(false);
-      onRecordingStateChange?.(false);
-      setIsProcessing(true);
-      
       // Clean up microphone stream
       if (microphoneStream) {
         microphoneStream.getTracks().forEach(track => track.stop());
@@ -1772,6 +1855,7 @@ export function VoiceChat({
       }
       
       console.log('⏹️ Stopping recording and processing...');
+      // Note: setIsRecording(false) and setIsProcessing(true) will be called by VoiceService callbacks
 
       const audioUri = await voiceService.current.stopRecording();
       
@@ -1785,10 +1869,9 @@ export function VoiceChat({
         onVoiceMessage?.(result.userText, result.aiText, result.audioData);
         
         // Play the AI response
-        setIsProcessing(false);
-        setIsPlaying(true);
+        // Note: setIsProcessing(false) and setIsPlaying(true) will be called by VoiceService callbacks
         await VoiceService.playAudioResponse(result.audioData);
-        setIsPlaying(false);
+        // Note: setIsPlaying(false) will be called by VoiceService callback when done
 
         // Clean up the temporary audio file
         if (Platform.OS !== 'web') {
@@ -1801,8 +1884,7 @@ export function VoiceChat({
       console.error('❌ Error processing voice:', error);
       Alert.alert('Error', 'Failed to process voice message');
     } finally {
-      setIsProcessing(false);
-      setIsPlaying(false);
+      // Don't set states here as they're managed by VoiceService callbacks
     }
   };
 
@@ -2072,6 +2154,35 @@ export function VoiceChat({
       <Text style={styles.statusText}>
         {getStatusText()}
       </Text>
+
+      {/* Voice Controls */}
+      {hasPermission && availableVoices.length > 0 && !isInNaturalConversation && (
+        <View style={styles.voiceControls}>
+          <TouchableOpacity
+            style={[styles.voiceButton, showVoiceSelector && styles.voiceButtonActive]}
+            onPress={() => setShowVoiceSelector(!showVoiceSelector)}
+          >
+            <Text style={[styles.voiceButtonText, showVoiceSelector && styles.voiceButtonTextActive]}>
+              Voice
+            </Text>
+          </TouchableOpacity>
+          
+          {showVoiceSelector && availableVoices.slice(0, 3).map((voice) => (
+            <TouchableOpacity
+              key={voice.name}
+              style={[styles.voiceButton, selectedVoice === voice.name && styles.voiceButtonActive]}
+              onPress={() => {
+                changeVoice(voice.name);
+                setShowVoiceSelector(false);
+              }}
+            >
+              <Text style={[styles.voiceButtonText, selectedVoice === voice.name && styles.voiceButtonTextActive]}>
+                {voice.displayName}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
 
       {/* Show supported format info in development */}
       {__DEV__ && Platform.OS === 'web' && supportedAudioFormat && (

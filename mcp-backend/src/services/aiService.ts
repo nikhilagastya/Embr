@@ -655,8 +655,7 @@ export class AIService {
   public async generateResponse(context: UserContext, selection: AIToolSelection, toolResult: any, userId?: string): Promise<string> {
     if (!toolResult.success) {
       return `I couldn't retrieve the information you requested. ${toolResult.error || 'Please try again later.'}`;
-    }
-
+    } 
     // Get conversation context if sessionId is provided
     let conversationContext = '';
     if (context.sessionId && userId) {
