@@ -1233,10 +1233,16 @@ export function VoiceChat({
   const [supportedAudioFormat, setSupportedAudioFormat] = useState<string | null>(null);
   const [isInNaturalConversation, setIsInNaturalConversation] = useState(false);
   const [conversationStatus, setConversationStatus] = useState<string>('Ready to chat');
+  const [audioLevel, setAudioLevel] = useState<number>(0);
+  const [microphoneStream, setMicrophoneStream] = useState<MediaStream | null>(null);
 
   const voiceService = useRef<VoiceService>(new VoiceService());
   const recordingAnimation = useRef(new Animated.Value(0)).current;
   const pulseAnimation = useRef(new Animated.Value(1)).current;
+  const rippleScale1 = useRef(new Animated.Value(0)).current;
+  const rippleScale2 = useRef(new Animated.Value(0)).current;
+  const rippleScale3 = useRef(new Animated.Value(0)).current;
+  const volumeAnimation = useRef(new Animated.Value(0)).current;
 
   const styles = StyleSheet.create({
     container: {
@@ -1298,6 +1304,26 @@ export function VoiceChat({
       textAlign: 'center',
       marginTop: 4,
     },
+    rippleContainer: {
+      position: 'absolute',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    ripple: {
+      position: 'absolute',
+      borderWidth: 2,
+      borderRadius: 100,
+      backgroundColor: 'transparent',
+    },
+    ripple1: {
+      borderColor: 'rgba(255, 69, 0, 0.3)',
+    },
+    ripple2: {
+      borderColor: 'rgba(255, 140, 0, 0.4)',
+    },
+    ripple3: {
+      borderColor: 'rgba(255, 215, 0, 0.5)',
+    },
   });
 
   // Initialize voice service and check permissions
@@ -1325,11 +1351,103 @@ export function VoiceChat({
       stopNaturalConversationMode();
     }
   }, [naturalConversation, hasPermission, sessionId]);
+
+  // Audio level monitoring for volume-based ripples
+  useEffect(() => {
+    let audioContext: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    let animationFrameId: number | null = null;
+
+    const startAudioLevelMonitoring = async () => {
+      if (!isRecording || !microphoneStream || Platform.OS !== 'web') {
+        return;
+      }
+
+      try {
+        audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+        analyser = audioContext.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.8;
+        
+        const source = audioContext.createMediaStreamSource(microphoneStream);
+        source.connect(analyser);
+        
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        
+        const updateAudioLevel = () => {
+          if (analyser) {
+            analyser.getByteFrequencyData(dataArray);
+            
+            // Calculate average volume level (0-1)
+            const average = dataArray.reduce((sum, value) => sum + value, 0) / dataArray.length;
+            const normalizedLevel = Math.min(average / 128, 1); // Normalize to 0-1 range
+            
+            setAudioLevel(normalizedLevel);
+            
+            // Animate volume-based ripples
+            Animated.timing(volumeAnimation, {
+              toValue: normalizedLevel,
+              duration: 100,
+              useNativeDriver: false,
+            }).start();
+          }
+          
+          if (isRecording) {
+            animationFrameId = requestAnimationFrame(updateAudioLevel);
+          }
+        };
+        
+        updateAudioLevel();
+      } catch (error) {
+        console.warn('⚠️ Could not initialize audio level monitoring:', error);
+      }
+    };
+
+    if (isRecording) {
+      startAudioLevelMonitoring();
+    } else {
+      setAudioLevel(0);
+      volumeAnimation.setValue(0);
+    }
+
+    return () => {
+      if (animationFrameId) {
+        cancelAnimationFrame(animationFrameId);
+      }
+      if (audioContext) {
+        audioContext.close();
+      }
+    };
+  }, [isRecording, microphoneStream]);
   
-  // Fire-like recording animation
+  // Volume-based ripple animations
   useEffect(() => {
     if (isRecording) {
-      // Create a fire-like flickering effect with multiple overlapping animations
+      // Start staggered ripple animations
+      const startRipple = (animation: Animated.Value, delay: number) => {
+        setTimeout(() => {
+          Animated.loop(
+            Animated.sequence([
+              Animated.timing(animation, {
+                toValue: 1,
+                duration: 2000,
+                useNativeDriver: true,
+              }),
+              Animated.timing(animation, {
+                toValue: 0,
+                duration: 100,
+                useNativeDriver: true,
+              }),
+            ])
+          ).start();
+        }, delay);
+      };
+
+      startRipple(rippleScale1, 0);
+      startRipple(rippleScale2, 300);
+      startRipple(rippleScale3, 600);
+      
+      // Fire-like recording indicator animation
       Animated.loop(
         Animated.sequence([
           Animated.timing(recordingAnimation, {
@@ -1366,6 +1484,9 @@ export function VoiceChat({
       ).start();
     } else {
       recordingAnimation.setValue(0);
+      rippleScale1.setValue(0);
+      rippleScale2.setValue(0);
+      rippleScale3.setValue(0);
     }
   }, [isRecording]);
 
@@ -1603,6 +1724,17 @@ export function VoiceChat({
         : undefined;
 
       await voiceService.current.startRecording();
+      
+      // Capture microphone stream for volume monitoring on web
+      if (Platform.OS === 'web') {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          setMicrophoneStream(stream);
+        } catch (streamError) {
+          console.warn('⚠️ Could not access microphone stream for volume monitoring:', streamError);
+        }
+      }
+      
       setIsRecording(true);
       onRecordingStateChange?.(true);
       console.log('🎤 Started recording...');
@@ -1632,6 +1764,13 @@ export function VoiceChat({
       setIsRecording(false);
       onRecordingStateChange?.(false);
       setIsProcessing(true);
+      
+      // Clean up microphone stream
+      if (microphoneStream) {
+        microphoneStream.getTracks().forEach(track => track.stop());
+        setMicrophoneStream(null);
+      }
+      
       console.log('⏹️ Stopping recording and processing...');
 
       const audioUri = await voiceService.current.stopRecording();
@@ -1710,9 +1849,12 @@ export function VoiceChat({
     if (isInNaturalConversation) {
       return conversationStatus; // Use the dynamic conversation status
     }
-    if (isRecording) return 'Recording... tap to stop';
-    if (isProcessing) return 'AI is thinking...';
-    if (isPlaying) return 'Playing response...';
+    if (isRecording) {
+      const volumeStatus = audioLevel > 0.1 ? ' (🔊 detected)' : ' (speak louder)';
+      return `Recording...${volumeStatus} tap to stop`;
+    }
+    if (isProcessing) return 'AI is thinking... please wait';
+    if (isPlaying) return 'Playing response... tap to interrupt';
     if (naturalConversation) return 'Tap to start natural conversation';
     return 'Tap to speak';
   };
@@ -1764,6 +1906,90 @@ export function VoiceChat({
 
   return (
     <View style={styles.container}>
+      {/* Volume-based ripples during recording */}
+      {isRecording && (
+        <View style={styles.rippleContainer}>
+          <Animated.View
+            style={[
+              styles.ripple,
+              styles.ripple1,
+              {
+                width: rippleScale1.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [60, 140 + (audioLevel * 40)], // Volume affects size
+                }),
+                height: rippleScale1.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [60, 140 + (audioLevel * 40)],
+                }),
+                opacity: rippleScale1.interpolate({
+                  inputRange: [0, 0.5, 1],
+                  outputRange: [0.5, 0.8, 0],
+                }),
+                transform: [{
+                  scale: rippleScale1.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.5 + (audioLevel * 0.5)], // Volume affects scale
+                  }),
+                }],
+              }
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.ripple,
+              styles.ripple2,
+              {
+                width: rippleScale2.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [60, 120 + (audioLevel * 30)],
+                }),
+                height: rippleScale2.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [60, 120 + (audioLevel * 30)],
+                }),
+                opacity: rippleScale2.interpolate({
+                  inputRange: [0, 0.5, 1],
+                  outputRange: [0.6, 0.9, 0],
+                }),
+                transform: [{
+                  scale: rippleScale2.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.3 + (audioLevel * 0.4)],
+                  }),
+                }],
+              }
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.ripple,
+              styles.ripple3,
+              {
+                width: rippleScale3.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [60, 100 + (audioLevel * 20)],
+                }),
+                height: rippleScale3.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [60, 100 + (audioLevel * 20)],
+                }),
+                opacity: rippleScale3.interpolate({
+                  inputRange: [0, 0.5, 1],
+                  outputRange: [0.7, 1, 0],
+                }),
+                transform: [{
+                  scale: rippleScale3.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.2 + (audioLevel * 0.3)],
+                  }),
+                }],
+              }
+            ]}
+          />
+        </View>
+      )}
+      
       <Animated.View
         style={[
           { transform: [{ scale: pulseAnimation }] }
