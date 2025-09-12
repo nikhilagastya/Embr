@@ -1729,8 +1729,48 @@ export function VoiceChat({
   const handleVoiceButtonPress = async () => {
     if (disabled) return;
 
-    // If in natural conversation mode, toggle it off
+    console.log('👆 Voice button pressed. States:', { 
+      isInNaturalConversation, 
+      isRecording, 
+      isProcessing, 
+      isPlaying,
+      naturalConversation 
+    });
+
+    // If in natural conversation mode, handle different states
     if (isInNaturalConversation) {
+      // If currently playing AI response, stop it and restart listening
+      if (isPlaying) {
+        console.log('👆 Interrupting AI response in natural conversation');
+        const stopped = await VoiceService.stopAudioPlayback();
+        if (stopped) {
+          // Immediately restart listening after stopping audio
+          setTimeout(async () => {
+            console.log('🔄 Restarting listening after interruption...');
+            try {
+              await voiceService.current.beginConversationLoop();
+            } catch (error) {
+              console.error('❌ Error restarting conversation:', error);
+            }
+          }, 150); // Small delay for cleanup
+        }
+        return;
+      }
+      
+      // If processing, let it continue (don't interrupt processing)
+      if (isProcessing) {
+        console.log('⏳ Processing in progress, ignoring tap');
+        return;
+      }
+      
+      // If recording, let it continue (user is speaking)
+      if (isRecording) {
+        console.log('🎤 Recording in progress, user is speaking');
+        return;
+      }
+      
+      // Otherwise, stop natural conversation mode
+      console.log('🛑 Stopping natural conversation mode');
       await stopNaturalConversationMode();
       return;
     }
@@ -1790,13 +1830,13 @@ export function VoiceChat({
     // If playing, stop playback and start recording (tap-to-stop functionality)
     if (isPlaying) {
       console.log('👆 User tapped to stop audio and start recording');
-      await VoiceService.stopAudioPlayback();
-      // Note: setIsPlaying(false) will be called by the callback
-      
-      // Start recording immediately after stopping playback
-      setTimeout(async () => {
-        await startRecording();
-      }, 100); // Small delay to ensure audio cleanup
+      const stopped = await VoiceService.stopAudioPlayback();
+      if (stopped) {
+        // Start recording immediately after stopping playback
+        setTimeout(async () => {
+          await startRecording();
+        }, 100); // Small delay to ensure audio cleanup
+      }
       return;
     }
 
@@ -1929,7 +1969,17 @@ export function VoiceChat({
     }
     if (!hasPermission) return 'Tap to enable microphone';
     if (isInNaturalConversation) {
-      return conversationStatus; // Use the dynamic conversation status
+      if (isPlaying) {
+        return 'AI speaking... tap to interrupt and speak again';
+      }
+      if (isProcessing) {
+        return 'AI is thinking... please wait';
+      }
+      if (isRecording) {
+        const volumeStatus = audioLevel > 0.1 ? ' (🔊 voice detected)' : ' (speak now)';
+        return `Listening...${volumeStatus}`;
+      }
+      return 'Ready to listen... speak naturally';
     }
     if (isRecording) {
       const volumeStatus = audioLevel > 0.1 ? ' (🔊 detected)' : ' (speak louder)';

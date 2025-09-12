@@ -95,17 +95,37 @@ export class VoiceService {
 
   static async stopAudioPlayback(){
     try {
-      console.log('🛑 Stopping any ongoing audio playback...');
-      
-      // Stop and unload the current playing sound
+      console.log('🛑 Forcing immediate audio playback stop...');
+      let stoppedAny = false;
+
+      // Force stop and unload the current playing sound immediately
       if (VoiceService.currentPlayingSound) {
-        await VoiceService.currentPlayingSound.stopAsync();
-        await VoiceService.currentPlayingSound.unloadAsync();
+        try {
+          // Force stop without waiting for completion
+          await Promise.race([
+            VoiceService.currentPlayingSound.stopAsync(),
+            new Promise(resolve => setTimeout(resolve, 100)) // 100ms timeout
+          ]);
+          
+          // Force unload
+          await Promise.race([
+            VoiceService.currentPlayingSound.unloadAsync(),
+            new Promise(resolve => setTimeout(resolve, 100)) // 100ms timeout
+          ]);
+          VoiceService.currentPlayingSound = null;
+          stoppedAny = true;
+          console.log('✅ Static sound stopped');
+
+          
+        } catch (stopError) {
+          console.warn('Error Force stopping audio:', stopError);
+        }
+        
         VoiceService.currentPlayingSound = null;
-        console.log('✅ Current audio stopped and unloaded');
+        console.log('✅ Audio forcefully stopped and unloaded');
       }
       
-      // Reset audio mode for recording
+      // Reset audio mode for recording immediately
       await Audio.setAudioModeAsync({
         allowsRecordingIOS: true,
         playsInSilentModeIOS: true,
@@ -114,15 +134,23 @@ export class VoiceService {
         shouldDuckAndroid: true,
       });
       
-      // Notify UI that playback stopped
+      // Notify UI that playback stopped immediately
       if (VoiceService.onPlaybackStateChange) {
         VoiceService.onPlaybackStateChange(false);
       }
       
-      console.log('✅ Audio playback stopped');
+      console.log('✅ Audio playback forcefully stopped');
+      return true; // Return success status
     }
     catch(e){
-      console.error('❌ Error stopping audio playback:', e);
+      console.error('❌ Error force stopping audio playback:', e);
+      
+      // Still notify UI that playback stopped even if error occurred
+      if (VoiceService.onPlaybackStateChange) {
+        VoiceService.onPlaybackStateChange(false);
+      }
+      
+      return false; // Return failure status
     }
   }
   /**
@@ -1299,7 +1327,7 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
   /**
    * Begin the main conversation loop
    */
-  private async beginConversationLoop(): Promise<void> {
+  async beginConversationLoop(): Promise<void> {
     if (!this.isContinuousMode) return;
     
     try {
