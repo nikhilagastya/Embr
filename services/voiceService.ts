@@ -3,6 +3,7 @@ import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system';
 import { Platform } from 'react-native';
 import { Buffer } from 'buffer';
+import { getAudioManager } from './AudioManager';
 
 const MCP_BASE_URL = process.env.EXPO_PUBLIC_MCP_BASE_URL;
 
@@ -22,7 +23,7 @@ export interface ConversationStatus {
 export class VoiceService {
   private recording: Audio.Recording | null = null;
   private sound: Audio.Sound | null = null;
-  private static currentPlayingSound: Audio.Sound | null = null; // Static for global access
+  private audioManager = getAudioManager(); // Use singleton AudioManager
   private isRecording = false;
   private isInitialized = false;
   private lastRecordingUri: string | null = null;
@@ -53,20 +54,20 @@ export class VoiceService {
    */
   static async initialize(): Promise<boolean> {
     try {
+      // Initialize AudioManager singleton
+      const audioManager = getAudioManager();
+      const audioInitialized = await audioManager.initialize();
+      
+      if (!audioInitialized) {
+        console.error('❌ Failed to initialize AudioManager');
+        return false;
+      }
+
       // Request microphone permissions automatically
       const permission = await Audio.requestPermissionsAsync();
       
       if (permission.status === 'granted') {
-        // Set optimal audio mode for voice recording and playback
-        await Audio.setAudioModeAsync({
-          allowsRecordingIOS: true,
-          playsInSilentModeIOS: true,
-          playThroughEarpieceAndroid: false,
-          staysActiveInBackground: false,
-          shouldDuckAndroid: true,
-        });
-        
-        console.log('🎤 Audio permissions granted and optimized mode set');
+        console.log('🎤 Audio permissions granted and AudioManager initialized');
         return true;
       } else {
         console.error('❌ Microphone access denied:', permission);
@@ -75,13 +76,6 @@ export class VoiceService {
         console.log('🔄 Trying to request microphone permissions again...');
         const secondTry = await Audio.requestPermissionsAsync();
         if (secondTry.status === 'granted') {
-          await Audio.setAudioModeAsync({
-            allowsRecordingIOS: true,
-            playsInSilentModeIOS: true,
-            playThroughEarpieceAndroid: false,
-            staysActiveInBackground: false,
-            shouldDuckAndroid: true,
-          });
           console.log('🎤 Audio permissions granted on second try');
           return true;
         }
@@ -93,64 +87,35 @@ export class VoiceService {
     }
   }
 
-  static async stopAudioPlayback(){
+  static async stopAudioPlayback(): Promise<boolean> {
     try {
-      console.log('🛑 Forcing immediate audio playback stop...');
-      let stoppedAny = false;
-
-      // Force stop and unload the current playing sound immediately
-      if (VoiceService.currentPlayingSound) {
-        try {
-          // Force stop without waiting for completion
-          await Promise.race([
-            VoiceService.currentPlayingSound.stopAsync(),
-            new Promise(resolve => setTimeout(resolve, 100)) // 100ms timeout
-          ]);
-          
-          // Force unload
-          await Promise.race([
-            VoiceService.currentPlayingSound.unloadAsync(),
-            new Promise(resolve => setTimeout(resolve, 100)) // 100ms timeout
-          ]);
-          VoiceService.currentPlayingSound = null;
-          stoppedAny = true;
-          console.log('✅ Static sound stopped');
-
-          
-        } catch (stopError) {
-          console.warn('Error Force stopping audio:', stopError);
-        }
-        
-        VoiceService.currentPlayingSound = null;
-        console.log('✅ Audio forcefully stopped and unloaded');
+      console.log('🛑 VoiceService: Initiating aggressive audio stop...');
+      
+      const audioManager = getAudioManager();
+      
+      // First try normal stop
+      let stopped = await audioManager.stopAudio();
+      
+      // If that didn't work or we're unsure, use global interrupt
+      if (!stopped || audioManager.isPlaying) {
+        console.log('🔥 Normal stop failed, using global audio interrupt...');
+        stopped = await audioManager.globalAudioInterrupt();
       }
       
-      // Reset audio mode for recording immediately
-      await Audio.setAudioModeAsync({
-        allowsRecordingIOS: true,
-        playsInSilentModeIOS: true,
-        playThroughEarpieceAndroid: false,
-        staysActiveInBackground: false,
-        shouldDuckAndroid: true,
-      });
+      console.log(`✅ VoiceService: Audio stop completed (success: ${stopped})`);
+      return stopped;
+    } catch (error) {
+      console.error('❌ VoiceService: Error stopping audio:', error);
       
-      // Notify UI that playback stopped immediately
-      if (VoiceService.onPlaybackStateChange) {
-        VoiceService.onPlaybackStateChange(false);
+      // Last resort: try global interrupt anyway
+      try {
+        const audioManager = getAudioManager();
+        await audioManager.globalAudioInterrupt();
+        return true;
+      } catch (lastResortError) {
+        console.error('❌ Even global interrupt failed:', lastResortError);
+        return false;
       }
-      
-      console.log('✅ Audio playback forcefully stopped');
-      return true; // Return success status
-    }
-    catch(e){
-      console.error('❌ Error force stopping audio playback:', e);
-      
-      // Still notify UI that playback stopped even if error occurred
-      if (VoiceService.onPlaybackStateChange) {
-        VoiceService.onPlaybackStateChange(false);
-      }
-      
-      return false; // Return failure status
     }
   }
   /**
@@ -407,7 +372,7 @@ export class VoiceService {
   }
 
   /**
-   * Play back the last recorded audio
+   * Play back the last recorded audio using AudioManager
    */
   async rehearLastRecording(): Promise<void> {
     if (!this.lastRecordingUri) {
@@ -415,29 +380,16 @@ export class VoiceService {
     }
 
     try {
-      console.log('🔊 Playing back last recording:', this.lastRecordingUri);
+      console.log('🔊 Playing back last recording via AudioManager:', this.lastRecordingUri);
       
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: this.lastRecordingUri },
-        { shouldPlay: true, volume: 1.0 }
-      );
-
-      return new Promise((resolve, reject) => {
-        sound.setOnPlaybackStatusUpdate((status) => {
-          if (status.isLoaded) {
-            if (status.didJustFinish) {
-              sound.unloadAsync().catch(console.error);
-              resolve();
-            }
-          } else if (status.error) {
-            console.error('❌ Rehear playback error:', status.error);
-            sound.unloadAsync().catch(console.error);
-            reject(new Error(status.error));
-          }
-        });
+      // Use AudioManager for consistent audio management
+      await this.audioManager.playFromUri(this.lastRecordingUri, {
+        volume: 1.0,
+        shouldPlay: true
       });
+      
     } catch (error) {
-      console.error('❌ Error rehearing recording:', error);
+      console.error('❌ Error rehearing recording via AudioManager:', error);
       throw error;
     }
   }
@@ -775,67 +727,52 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
   }
 
   /**
-   * Play audio response using Expo AV with interrupt capability
+   * Play audio response using AudioManager singleton
    */
   static async playAudioResponse(audioData: ArrayBuffer): Promise<void> {
     try {
-      console.log('🔊 Playing audio response');
+      console.log('🔊 Playing audio response via AudioManager');
       
-      // Stop any currently playing audio first
-      await VoiceService.stopAudioPlayback();
+      const audioManager = getAudioManager();
       
-      // Convert ArrayBuffer to base64 for mobile platforms
-      const base64Audio = Buffer.from(audioData).toString('base64');
-      const audioUri = `data:audio/wav;base64,${base64Audio}`;
-      
-      // Create and play sound
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: audioUri },
-        { shouldPlay: true, volume: 1.0 }
-      );
-      
-      // Store reference for interruption capability
-      VoiceService.currentPlayingSound = sound;
-      
-      // Notify UI that playback started
-      if (VoiceService.onPlaybackStateChange) {
-        VoiceService.onPlaybackStateChange(true);
-      }
-      
-      // Wait for playback to complete
-      return new Promise((resolve, reject) => {
-        sound.setOnPlaybackStatusUpdate((status) => {
-          if (status.isLoaded) {
-            if (status.didJustFinish) {
-              // Clean up when finished
-              sound.unloadAsync().catch(console.error);
-              VoiceService.currentPlayingSound = null;
-              
-              // Notify UI that playback finished
-              if (VoiceService.onPlaybackStateChange) {
-                VoiceService.onPlaybackStateChange(false);
-              }
-              
-              resolve();
-            }
-          } else if (status.error) {
-            console.error('❌ Audio playback error:', status.error);
-            sound.unloadAsync().catch(console.error);
-            VoiceService.currentPlayingSound = null;
-            
-            // Notify UI that playback stopped due to error
-            if (VoiceService.onPlaybackStateChange) {
-              VoiceService.onPlaybackStateChange(false);
-            }
-            
-            reject(new Error(status.error));
+      // Set up AudioManager callbacks for UI state management
+      audioManager.setCallbacks({
+        onPlaybackStart: () => {
+          console.log('🎵 AudioManager: Playback started');
+          if (VoiceService.onPlaybackStateChange) {
+            VoiceService.onPlaybackStateChange(true);
           }
-        });
+        },
+        onPlaybackFinish: () => {
+          console.log('✅ AudioManager: Playback finished');
+          if (VoiceService.onPlaybackStateChange) {
+            VoiceService.onPlaybackStateChange(false);
+          }
+        },
+        onPlaybackError: (error: string) => {
+          console.error('❌ AudioManager: Playback error:', error);
+          if (VoiceService.onPlaybackStateChange) {
+            VoiceService.onPlaybackStateChange(false);
+          }
+        },
+        onPlaybackStop: () => {
+          console.log('🛑 AudioManager: Playback stopped');
+          if (VoiceService.onPlaybackStateChange) {
+            VoiceService.onPlaybackStateChange(false);
+          }
+        }
       });
-    } catch (error) {
-      console.error('❌ Error playing audio:', error);
       
-      // Notify UI that playback failed
+      // Play audio using AudioManager with automatic resource management
+      await audioManager.playFromArrayBuffer(audioData, {
+        volume: 1.0,
+        shouldPlay: true
+      });
+      
+    } catch (error) {
+      console.error('❌ Error playing audio via AudioManager:', error);
+      
+      // Ensure UI state is reset on error
       if (VoiceService.onPlaybackStateChange) {
         VoiceService.onPlaybackStateChange(false);
       }
@@ -1232,34 +1169,21 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
 
 
   /**
-   * Play audio response
+   * Play audio response using AudioManager
    */
   private async playAudioResponse(audioData: ArrayBuffer): Promise<void> {
     try {
-      // Convert ArrayBuffer to base64
-      const buffer = Buffer.from(audioData);
-      const base64Audio = buffer.toString('base64');
-      const audioUri = `data:audio/wav;base64,${base64Audio}`;
-
-      // Create and play sound
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: audioUri },
-        { shouldPlay: true }
-      );
-
-      this.sound = sound;
-
-      // Wait for playback to complete
-      await new Promise<void>((resolve) => {
-        sound.setOnPlaybackStatusUpdate((status) => {
-          if (status.isLoaded && status.didJustFinish) {
-            resolve();
-          }
-        });
+      console.log('🔊 Playing audio response via AudioManager (instance method)');
+      
+      // Use AudioManager for consistent audio management
+      await this.audioManager.playFromArrayBuffer(audioData, {
+        volume: 1.0,
+        shouldPlay: true
       });
-
+      
     } catch (error) {
-      console.error('❌ Error playing audio response:', error);
+      console.error('❌ Error playing audio response via AudioManager:', error);
+      throw error;
     }
   }
 
@@ -1295,7 +1219,8 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
    * Check if audio is currently playing
    */
   static isAudioPlaying(): boolean {
-    return VoiceService.currentPlayingSound !== null;
+    const audioManager = getAudioManager();
+    return audioManager.isPlaying;
   }
 
   /**

@@ -1741,18 +1741,41 @@ export function VoiceChat({
     if (isInNaturalConversation) {
       // If currently playing AI response, stop it and restart listening
       if (isPlaying) {
-        console.log('👆 Interrupting AI response in natural conversation');
-        const stopped = await VoiceService.stopAudioPlayback();
-        if (stopped) {
-          // Immediately restart listening after stopping audio
-          setTimeout(async () => {
-            console.log('🔄 Restarting listening after interruption...');
-            try {
-              await voiceService.current.beginConversationLoop();
-            } catch (error) {
-              console.error('❌ Error restarting conversation:', error);
-            }
-          }, 150); // Small delay for cleanup
+        console.log('👆 BUTTON TAPPED - Interrupting AI response in natural conversation');
+        console.log('🔍 Current audio state:', { 
+          isPlaying, 
+          isProcessing, 
+          isRecording,
+          isInNaturalConversation 
+        });
+        
+        try {
+          const stopped = await VoiceService.stopAudioPlayback();
+          console.log('🛑 Audio stop result:', stopped);
+          
+          if (stopped) {
+            // Immediately restart listening after stopping audio
+            setTimeout(async () => {
+              console.log('🔄 Restarting listening after interruption...');
+              try {
+                await voiceService.current.beginConversationLoop();
+              } catch (error) {
+                console.error('❌ Error restarting conversation:', error);
+              }
+            }, 150); // Small delay for cleanup
+          } else {
+            console.warn('⚠️ Audio stop returned false, but continuing anyway...');
+            // Try to restart anyway
+            setTimeout(async () => {
+              try {
+                await voiceService.current.beginConversationLoop();
+              } catch (error) {
+                console.error('❌ Error restarting conversation after failed stop:', error);
+              }
+            }, 200);
+          }
+        } catch (error) {
+          console.error('❌ Error during audio stop:', error);
         }
         return;
       }
@@ -1829,13 +1852,31 @@ export function VoiceChat({
     
     // If playing, stop playback and start recording (tap-to-stop functionality)
     if (isPlaying) {
-      console.log('👆 User tapped to stop audio and start recording');
-      const stopped = await VoiceService.stopAudioPlayback();
-      if (stopped) {
-        // Start recording immediately after stopping playback
-        setTimeout(async () => {
-          await startRecording();
-        }, 100); // Small delay to ensure audio cleanup
+      console.log('👆 BUTTON TAPPED - User tapped to stop audio and start recording');
+      console.log('🔍 Manual mode audio state:', { 
+        isPlaying, 
+        isProcessing, 
+        isRecording 
+      });
+      
+      try {
+        const stopped = await VoiceService.stopAudioPlayback();
+        console.log('🛑 Manual mode audio stop result:', stopped);
+        
+        if (stopped) {
+          // Start recording immediately after stopping playback
+          setTimeout(async () => {
+            console.log('🎤 Starting recording after audio stop...');
+            await startRecording();
+          }, 100); // Small delay to ensure audio cleanup
+        } else {
+          console.warn('⚠️ Manual mode audio stop failed, trying to start recording anyway...');
+          setTimeout(async () => {
+            await startRecording();
+          }, 150);
+        }
+      } catch (error) {
+        console.error('❌ Error during manual mode audio stop:', error);
       }
       return;
     }
