@@ -56,7 +56,6 @@ export class AudioManager {
         playThroughEarpieceAndroid: false,
         staysActiveInBackground: false,
         shouldDuckAndroid: true,
-      
       });
 
       this.isInitialized = true;
@@ -130,7 +129,7 @@ export class AudioManager {
           console.log('✅ Audio playback finished naturally');
           this.isPlaying = false;
           this.callbacks.onPlaybackFinish?.();
-          this.stopAudio(); // Clean up like SpeakerManager
+          this.cleanup(); // Clean up like SpeakerManager
         }
       });
 
@@ -188,6 +187,7 @@ export class AudioManager {
 
       // Store reference for management
       this.currentSound = sound;
+      this.isPlaying = true;
 
       // Notify callbacks
       this.callbacks.onPlaybackStart?.();
@@ -208,6 +208,7 @@ export class AudioManager {
           // Handle playback completion
           if (status.didJustFinish) {
             console.log('✅ Audio playback completed successfully');
+            this.isPlaying = false;
             this.callbacks.onPlaybackFinish?.();
             this.cleanup();
             resolve();
@@ -250,6 +251,7 @@ export class AudioManager {
         return true;
       } else {
         console.log('ℹ️ No audio currently playing');
+        this.isPlaying = false; // Ensure state is correct
         return true;
       }
     } catch (error) {
@@ -346,6 +348,8 @@ export class AudioManager {
       });
       this.currentSound = null;
     }
+    this.currentUri = null;
+    this.isPlaying = false;
     this.playbackPromise = null;
   }
 

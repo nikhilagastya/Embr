@@ -1144,16 +1144,19 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
         });
       }
       
-      // Play the AI response
+      // Play the AI response using static method to ensure AudioManager singleton is used
       if (result.success && result.audioData) {
-        await this.playAudioResponse(result.audioData);
+        console.log('🔊 Playing AI response, will wait for completion before resuming listening...');
+        await VoiceService.playAudioResponse(result.audioData);
+        console.log('✅ AI response finished, now ready to listen again');
       }
       
-      // Restart listening if still in continuous mode
+      // Restart listening AFTER audio playback completes
       if (this.isContinuousMode) {
+        // Small delay to ensure audio system is ready
         setTimeout(() => {
           console.log('🔄 Restarting listening for continued conversation...');
-          this.startContinuousRecording();
+          this.beginConversationLoop();
         }, 300); // Shorter delay for more natural flow
       }
       
@@ -1162,7 +1165,7 @@ async speechToTextFromBase64(base64Audio: string): Promise<{
       
       // Restart listening on error if still in continuous mode
       if (this.isContinuousMode) {
-        setTimeout(() => this.startContinuousRecording(), 2000);
+        setTimeout(() => this.beginConversationLoop(), 2000);
       }
     }
   }
