@@ -314,6 +314,25 @@ export default function Chat() {
       shadowRadius: 8,
       elevation: 8,
     },
+
+    // AI Talking Green Button styles
+    aiTalkingButton: {
+      position: 'absolute',
+      right: 16,
+      bottom: 170,
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: '#4CAF50',
+      alignItems: 'center',
+      justifyContent: 'center',
+      shadowColor: '#4CAF50',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.4,
+      shadowRadius: 8,
+      elevation: 8,
+      zIndex: 1001,
+    },
     
     // Voice button styles
     voiceButton: {
@@ -1480,6 +1499,13 @@ useEffect(() => {
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
+
+        {/* Green Button - Shows when AI is talking */}
+        {(isLoading || streamingMessage || thinkingMessage) && (
+          <View style={styles.aiTalkingButton}>
+            <MaterialIcons name="chat" size={30} color="#fff" />
+          </View>
+        )}
 
         {/* Floating Action Button for Document Creation */}
         <View style={styles.fabContainer}>
