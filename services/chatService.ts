@@ -6,6 +6,8 @@ import { AIService } from './aiService';
 import { StreamingService, StreamingCallbacks } from './streamingService';
 import { DeepLinkingService } from './deepLinkingService';
 import { UserProfileService } from './userProfileService';
+import { UnifiedSearchService } from './unifiedSearchService';
+import { DataSyncService } from './dataSyncService';
 import { PreferencesDebugger } from './preferencesDebugger';
 import { NameDebugger } from './nameDebugger';
 
@@ -368,7 +370,7 @@ export class ChatService {
           responses.push(this.createMessage('system', 'Checking Google Workspace connection...', { loading: true }));
           const connectStatusResult = await MCPService.getAuthStatus();
           console.log(connectStatusResult,'meoww')
-          
+
           if (connectStatusResult.success && connectStatusResult.data.googleWorkspace.connected) {
             responses.push(this.createMessage(
               'assistant',
@@ -380,6 +382,149 @@ export class ChatService {
               'assistant',
               `🔗 **Google Workspace Connection**\n\n❌ Not connected\n\nTo connect:\n1. Sign out of the app\n2. Sign in again with Google\n3. Try \`/connect\` again\n\nThe Google tokens should be automatically saved during sign-in.`,
               { error: true, toolName: 'googleConnect' }
+            ));
+          }
+          break;
+
+        case '/sync':
+          responses.push(this.createMessage('system', 'Syncing all connected accounts...', { loading: true }));
+          try {
+            await DataSyncService.syncAllIntegrations();
+            responses.push(this.createMessage(
+              'assistant',
+              '✅ **Sync Complete**\n\nAll connected accounts have been synchronized. You can now search across your emails, calendars, files, and contacts.',
+              { toolName: 'syncAll' }
+            ));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **Sync Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'syncAll' }
+            ));
+          }
+          break;
+
+        case '/unified-search':
+          const searchQuery = userMessage.slice(15).trim();
+          if (!searchQuery) {
+            responses.push(this.createMessage('assistant', 'Please specify search terms. Example: /unified-search project meeting', { error: true }));
+            break;
+          }
+          responses.push(this.createMessage('system', `Searching across all accounts for: ${searchQuery}...`, { loading: true }));
+          try {
+            const searchResults = await UnifiedSearchService.enhancedSearch({
+              query: searchQuery,
+              limit: 20
+            });
+            responses.push(this.processUnifiedSearchResponse(searchResults, searchQuery));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **Search Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'unifiedSearch' }
+            ));
+          }
+          break;
+
+        case '/find-emails':
+          const emailQuery = userMessage.slice(12).trim();
+          if (!emailQuery) {
+            responses.push(this.createMessage('assistant', 'Please specify search terms. Example: /find-emails project update', { error: true }));
+            break;
+          }
+          responses.push(this.createMessage('system', `Searching emails for: ${emailQuery}...`, { loading: true }));
+          try {
+            const emailResults = await UnifiedSearchService.searchEmails(emailQuery, { limit: 10 });
+            responses.push(this.processEmailSearchResponse(emailResults, emailQuery));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **Email Search Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'emailSearch' }
+            ));
+          }
+          break;
+
+        case '/find-events':
+          const eventQuery = userMessage.slice(12).trim();
+          responses.push(this.createMessage('system', `Searching calendar events${eventQuery ? ` for: ${eventQuery}` : ''}...`, { loading: true }));
+          try {
+            const eventResults = await UnifiedSearchService.searchCalendarEvents(eventQuery || '', {
+              upcoming: true,
+              limit: 10
+            });
+            responses.push(this.processEventSearchResponse(eventResults, eventQuery));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **Event Search Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'eventSearch' }
+            ));
+          }
+          break;
+
+        case '/find-files':
+          const fileQuery = userMessage.slice(11).trim();
+          if (!fileQuery) {
+            responses.push(this.createMessage('assistant', 'Please specify search terms. Example: /find-files presentation', { error: true }));
+            break;
+          }
+          responses.push(this.createMessage('system', `Searching files for: ${fileQuery}...`, { loading: true }));
+          try {
+            const fileResults = await UnifiedSearchService.searchFiles(fileQuery, { limit: 10 });
+            responses.push(this.processFileSearchResponse(fileResults, fileQuery));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **File Search Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'fileSearch' }
+            ));
+          }
+          break;
+
+        case '/find-contacts':
+          const contactQuery = userMessage.slice(14).trim();
+          if (!contactQuery) {
+            responses.push(this.createMessage('assistant', 'Please specify search terms. Example: /find-contacts john smith', { error: true }));
+            break;
+          }
+          responses.push(this.createMessage('system', `Searching contacts for: ${contactQuery}...`, { loading: true }));
+          try {
+            const contactResults = await UnifiedSearchService.searchContacts(contactQuery, { limit: 10 });
+            responses.push(this.processContactSearchResponse(contactResults, contactQuery));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **Contact Search Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'contactSearch' }
+            ));
+          }
+          break;
+
+        case '/activity':
+          responses.push(this.createMessage('system', 'Getting recent activity...', { loading: true }));
+          try {
+            const activity = await UnifiedSearchService.getRecentActivity({ limit: 15 });
+            responses.push(this.processActivityResponse(activity));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **Activity Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'recentActivity' }
+            ));
+          }
+          break;
+
+        case '/suggestions':
+          responses.push(this.createMessage('system', 'Getting intelligent suggestions...', { loading: true }));
+          try {
+            const suggestions = await UnifiedSearchService.getIntelligentSuggestions();
+            responses.push(this.processSuggestionsResponse(suggestions));
+          } catch (error) {
+            responses.push(this.createMessage(
+              'assistant',
+              `❌ **Suggestions Failed:** ${error instanceof Error ? error.message : 'Unknown error'}`,
+              { error: true, toolName: 'intelligentSuggestions' }
             ));
           }
           break;
@@ -651,13 +796,32 @@ export class ChatService {
     helpText += "• `/fix-preferences` - Auto-fix common preference problems\n";
     helpText += "• `/debug-name` - Debug name detection specifically\n";
     helpText += "• `/test-name YourName` - Test name setting with a sample name\n\n";
+
+    // Add Integration Hub commands
+    helpText += "🔗 **Integration Hub Commands:**\n";
+    helpText += "• `/sync` - Sync all connected accounts\n";
+    helpText += "• `/unified-search query` - Search across all connected accounts\n";
+    helpText += "• `/find-emails query` - Search emails across all accounts\n";
+    helpText += "• `/find-events [query]` - Search calendar events\n";
+    helpText += "• `/find-files query` - Search files across all drives\n";
+    helpText += "• `/find-contacts query` - Search contacts across all accounts\n";
+    helpText += "• `/activity` - View recent activity across all accounts\n";
+    helpText += "• `/suggestions` - Get intelligent suggestions based on your data\n\n";
     
     helpText += "🤖 **Natural Language Queries:**\n";
     helpText += "You can ask me anything naturally! Try:\n\n";
     helpText += "**📅 Calendar & Email:**\n";
     helpText += "• \"What meetings do I have today?\"\n";
     helpText += "• \"Check my latest emails\"\n";
-    helpText += "• \"Any urgent messages?\"\n\n";
+    helpText += "• \"Any urgent messages?\"\n";
+    helpText += "• \"Find emails about project update\"\n";
+    helpText += "• \"Show me my upcoming events\"\n\n";
+    helpText += "**🔍 Unified Search:**\n";
+    helpText += "• \"Search for project documents\"\n";
+    helpText += "• \"Find contact information for John\"\n";
+    helpText += "• \"Show me recent activity\"\n";
+    helpText += "• \"What files did I modify this week?\"\n";
+    helpText += "• \"Find all emails from my manager\"\n\n";
     helpText += "**👤 About You:**\n";
     helpText += "• \"What are my hobbies?\"\n";
     helpText += "• \"What is my profession?\"\n";
@@ -670,7 +834,9 @@ export class ChatService {
     helpText += "• Commands start with `/`\n";
     helpText += "• Natural language works without `/`\n";
     helpText += "• I remember your preferences and adapt my responses\n";
-    helpText += "• Make sure your Google Workspace is connected\n";
+    helpText += "• Connect multiple accounts in the Integration Hub tab\n";
+    helpText += "• Use `/sync` to update data from all connected accounts\n";
+    helpText += "• Unified search works across all your connected services\n";
     helpText += "• Check /status if commands aren't working\n";
     
     return helpText;
@@ -1159,6 +1325,343 @@ export class ChatService {
         wordCount: metadata?.wordCount
       }
     );
+  }
+
+  // Response processors for unified search commands
+  private static processUnifiedSearchResponse(results: any, query: string): ChatMessage {
+    const { results: searchResults, analytics, suggestions } = results;
+
+    if (searchResults.length === 0) {
+      return this.createMessage(
+        'assistant',
+        `🔍 **No Results Found**\n\nNo data found for "${query}" across your connected accounts.\n\nTry:\n• Using different keywords\n• Syncing your accounts with \`/sync\`\n• Checking if accounts are connected in Integration Hub`,
+        { toolName: 'unifiedSearch', toolData: results }
+      );
+    }
+
+    let response = `🔍 **Search Results for "${query}"**\n\n`;
+    response += `**Found ${analytics.totalResults} results** (${analytics.searchTime}ms)\n`;
+
+    if (Object.keys(analytics.resultsByType).length > 1) {
+      response += `**By Type:** ${Object.entries(analytics.resultsByType)
+        .map(([type, count]) => `${type}: ${count}`)
+        .join(', ')}\n`;
+    }
+
+    response += '\n';
+
+    // Group results by type
+    const groupedResults = searchResults.reduce((groups: any, result: any) => {
+      const type = result.source_type || 'other';
+      if (!groups[type]) groups[type] = [];
+      groups[type].push(result);
+      return groups;
+    }, {});
+
+    Object.entries(groupedResults).forEach(([type, items]: [string, any]) => {
+      const icon = this.getTypeIcon(type);
+      response += `${icon} **${type.toUpperCase()}** (${items.length})\n`;
+
+      items.slice(0, 3).forEach((item: any) => {
+        const title = item.source_data?.subject || item.source_data?.title ||
+                     item.source_data?.name || item.source_data?.summary || 'Untitled';
+        const snippet = item.searchable_text?.substring(0, 80) || '';
+        response += `• ${title}${snippet ? ` - ${snippet}...` : ''}\n`;
+      });
+
+      if (items.length > 3) {
+        response += `  ... and ${items.length - 3} more\n`;
+      }
+      response += '\n';
+    });
+
+    if (suggestions.length > 0) {
+      response += `💡 **Suggestions:** ${suggestions.slice(0, 3).join(', ')}`;
+    }
+
+    return this.createMessage(
+      'assistant',
+      response,
+      { toolName: 'unifiedSearch', toolData: results }
+    );
+  }
+
+  private static processEmailSearchResponse(results: any[], query: string): ChatMessage {
+    if (results.length === 0) {
+      return this.createMessage(
+        'assistant',
+        `📧 **No Emails Found**\n\nNo emails found for "${query}" across your connected accounts.`,
+        { toolName: 'emailSearch' }
+      );
+    }
+
+    let response = `📧 **Email Search Results for "${query}"**\n\n`;
+    response += `**Found ${results.length} emails**\n\n`;
+
+    results.slice(0, 5).forEach((email: any) => {
+      const data = email.source_data;
+      const subject = data?.subject || 'No Subject';
+      const from = data?.from || data?.sender || 'Unknown';
+      const date = data?.date || data?.received_date;
+      const snippet = data?.snippet || data?.body_preview || '';
+
+      response += `📧 **${subject}**\n`;
+      response += `👤 From: ${from}\n`;
+      if (date) response += `📅 ${new Date(date).toLocaleDateString()}\n`;
+      if (snippet) response += `💬 ${snippet.substring(0, 100)}...\n`;
+      response += `🔗 Provider: ${email.provider_name}\n\n`;
+    });
+
+    if (results.length > 5) {
+      response += `... and ${results.length - 5} more emails`;
+    }
+
+    return this.createMessage(
+      'assistant',
+      response,
+      { toolName: 'emailSearch', toolData: results }
+    );
+  }
+
+  private static processEventSearchResponse(results: any[], query: string): ChatMessage {
+    if (results.length === 0) {
+      return this.createMessage(
+        'assistant',
+        `📅 **No Events Found**\n\n${query ? `No events found for "${query}"` : 'No upcoming events found'} across your connected calendars.`,
+        { toolName: 'eventSearch' }
+      );
+    }
+
+    let response = `📅 **Calendar Events${query ? ` for "${query}"` : ''}**\n\n`;
+    response += `**Found ${results.length} events**\n\n`;
+
+    results.slice(0, 5).forEach((event: any) => {
+      const data = event.source_data;
+      const title = data?.title || data?.summary || 'Untitled Event';
+      const start = data?.start || data?.start_time;
+      const location = data?.location;
+      const description = data?.description;
+
+      response += `📅 **${title}**\n`;
+      if (start) {
+        const startTime = new Date(start).toLocaleString();
+        response += `🕐 ${startTime}\n`;
+      }
+      if (location) response += `📍 ${location}\n`;
+      if (description) response += `📝 ${description.substring(0, 100)}...\n`;
+      response += `🔗 Provider: ${event.provider_name}\n\n`;
+    });
+
+    if (results.length > 5) {
+      response += `... and ${results.length - 5} more events`;
+    }
+
+    return this.createMessage(
+      'assistant',
+      response,
+      { toolName: 'eventSearch', toolData: results }
+    );
+  }
+
+  private static processFileSearchResponse(results: any[], query: string): ChatMessage {
+    if (results.length === 0) {
+      return this.createMessage(
+        'assistant',
+        `📁 **No Files Found**\n\nNo files found for "${query}" across your connected drives.`,
+        { toolName: 'fileSearch' }
+      );
+    }
+
+    let response = `📁 **File Search Results for "${query}"**\n\n`;
+    response += `**Found ${results.length} files**\n\n`;
+
+    results.slice(0, 5).forEach((file: any) => {
+      const data = file.source_data;
+      const name = data?.name || 'Untitled';
+      const type = data?.mimeType || data?.type || 'Unknown';
+      const size = data?.size ? Math.round(data.size / 1024) + 'KB' : '';
+      const modified = data?.modifiedTime || data?.modified_date;
+
+      response += `📄 **${name}**\n`;
+      response += `📋 Type: ${type}\n`;
+      if (size) response += `📊 Size: ${size}\n`;
+      if (modified) response += `📅 Modified: ${new Date(modified).toLocaleDateString()}\n`;
+      response += `🔗 Provider: ${file.provider_name}\n\n`;
+    });
+
+    if (results.length > 5) {
+      response += `... and ${results.length - 5} more files`;
+    }
+
+    return this.createMessage(
+      'assistant',
+      response,
+      { toolName: 'fileSearch', toolData: results }
+    );
+  }
+
+  private static processContactSearchResponse(results: any[], query: string): ChatMessage {
+    if (results.length === 0) {
+      return this.createMessage(
+        'assistant',
+        `👥 **No Contacts Found**\n\nNo contacts found for "${query}" across your connected accounts.`,
+        { toolName: 'contactSearch' }
+      );
+    }
+
+    let response = `👥 **Contact Search Results for "${query}"**\n\n`;
+    response += `**Found ${results.length} contacts**\n\n`;
+
+    results.slice(0, 5).forEach((contact: any) => {
+      const data = contact.source_data;
+      const name = data?.name || data?.displayName || 'Unknown';
+      const email = data?.email;
+      const phone = data?.phone;
+      const company = data?.company || data?.organization;
+
+      response += `👤 **${name}**\n`;
+      if (email) response += `📧 ${email}\n`;
+      if (phone) response += `📞 ${phone}\n`;
+      if (company) response += `🏢 ${company}\n`;
+      response += `🔗 Provider: ${contact.provider_name}\n\n`;
+    });
+
+    if (results.length > 5) {
+      response += `... and ${results.length - 5} more contacts`;
+    }
+
+    return this.createMessage(
+      'assistant',
+      response,
+      { toolName: 'contactSearch', toolData: results }
+    );
+  }
+
+  private static processActivityResponse(activity: any[]): ChatMessage {
+    if (activity.length === 0) {
+      return this.createMessage(
+        'assistant',
+        `📈 **No Recent Activity**\n\nNo recent activity found across your connected accounts.`,
+        { toolName: 'recentActivity' }
+      );
+    }
+
+    let response = `📈 **Recent Activity**\n\n`;
+    response += `**Last ${activity.length} updates**\n\n`;
+
+    activity.slice(0, 10).forEach((item: any) => {
+      const icon = this.getTypeIcon(item.type);
+      const title = this.getActivityTitle(item);
+      const timeAgo = this.getTimeAgo(new Date(item.timestamp));
+
+      response += `${icon} **${title}**\n`;
+      response += `⏰ ${timeAgo} • ${item.provider}\n\n`;
+    });
+
+    if (activity.length > 10) {
+      response += `... and ${activity.length - 10} more updates`;
+    }
+
+    return this.createMessage(
+      'assistant',
+      response,
+      { toolName: 'recentActivity', toolData: activity }
+    );
+  }
+
+  private static processSuggestionsResponse(suggestions: any): ChatMessage {
+    const { quickActions, upcomingEvents, unreadEmails, recentFiles } = suggestions;
+
+    let response = `💡 **Intelligent Suggestions**\n\n`;
+
+    if (quickActions.length > 0) {
+      response += `⚡ **Quick Actions**\n`;
+      quickActions.forEach((action: any) => {
+        response += `• ${action.title} - ${action.description}\n`;
+      });
+      response += '\n';
+    }
+
+    if (upcomingEvents.length > 0) {
+      response += `📅 **Upcoming Events** (${upcomingEvents.length})\n`;
+      upcomingEvents.slice(0, 3).forEach((event: any) => {
+        const data = event.source_data;
+        const title = data?.title || data?.summary || 'Untitled';
+        response += `• ${title}\n`;
+      });
+      response += '\n';
+    }
+
+    if (unreadEmails.length > 0) {
+      response += `📧 **Unread Emails** (${unreadEmails.length})\n`;
+      unreadEmails.slice(0, 3).forEach((email: any) => {
+        const data = email.source_data;
+        const subject = data?.subject || 'No Subject';
+        response += `• ${subject}\n`;
+      });
+      response += '\n';
+    }
+
+    if (recentFiles.length > 0) {
+      response += `📁 **Recent Files** (${recentFiles.length})\n`;
+      recentFiles.slice(0, 3).forEach((file: any) => {
+        const data = file.source_data;
+        const name = data?.name || 'Untitled';
+        response += `• ${name}\n`;
+      });
+      response += '\n';
+    }
+
+    response += `💡 **Try commands like:** \`/find-emails urgent\`, \`/find-events today\`, \`/activity\``;
+
+    return this.createMessage(
+      'assistant',
+      response,
+      { toolName: 'intelligentSuggestions', toolData: suggestions }
+    );
+  }
+
+  private static getTypeIcon(type: string): string {
+    const icons: Record<string, string> = {
+      email: '📧',
+      calendar_event: '📅',
+      drive_file: '📄',
+      contact: '👤',
+      repository: '📂',
+      message: '💬',
+      document: '📝'
+    };
+    return icons[type] || '📋';
+  }
+
+  private static getActivityTitle(item: any): string {
+    const data = item.data;
+    switch (item.type) {
+      case 'email':
+        return data?.subject || 'Email';
+      case 'calendar_event':
+        return data?.title || data?.summary || 'Event';
+      case 'drive_file':
+        return data?.name || 'File';
+      case 'contact':
+        return data?.name || 'Contact';
+      default:
+        return 'Activity';
+    }
+  }
+
+  private static getTimeAgo(date: Date): string {
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMins / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString();
   }
 
   /**

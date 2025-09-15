@@ -9,6 +9,7 @@ import morgan from 'morgan';
 import routes from './routes';
 import { registerAllTools } from './services/tools';
 import { AIController } from './controllers/aiController';
+import { ttsService } from './services/ttsService';
 
 // Validate required environment variables
 const requiredEnvVars = [
@@ -92,6 +93,12 @@ registerAllTools();
 console.log('Initializing AI Service...');
 AIController.initializeAI().catch(error => {
   console.warn('⚠️ AI Service initialization failed - AI features will be disabled:', error.message);
+});
+
+// Initialize TTS Service (optional - will initialize when first used if not pre-loaded)
+console.log('🎙️ Pre-initializing Mock TTS Service...');
+ttsService.initialize().catch(error => {
+  console.warn('⚠️ TTS Service pre-initialization failed - will initialize on first use:', error.message);
 });
 
 // Routes

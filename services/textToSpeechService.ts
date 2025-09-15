@@ -1,11 +1,12 @@
-import * as Speech from 'expo-speech';
+import { Audio } from 'expo-av';
 import { Platform } from 'react-native';
+import { BackendTTSService, BackendTTSOptions } from './backendTTSService';
 
 export interface TTSOptions {
   language?: string;
   pitch?: number;
   rate?: number;
-  voice?: string;
+  voice?: 'laura' | 'gary' | 'jon' | 'lea';
   onStart?: () => void;
   onDone?: () => void;
   onStopped?: () => void;
@@ -16,6 +17,8 @@ export interface TTSState {
   isSpeaking: boolean;
   isPaused: boolean;
   currentText: string | null;
+  isBackendAvailable: boolean;
+  currentVoice: string;
 }
 
 class TextToSpeechService {
@@ -23,9 +26,12 @@ class TextToSpeechService {
     isSpeaking: false,
     isPaused: false,
     currentText: null,
+    isBackendAvailable: false,
+    currentVoice: 'laura',
   };
 
   private listeners: Set<(state: TTSState) => void> = new Set();
+  private currentSound: Audio.Sound | null = null;
 
   constructor() {
     this.initializeService();
@@ -33,37 +39,62 @@ class TextToSpeechService {
 
   private async initializeService() {
     try {
-      console.log('🔊 Initializing Text-to-Speech service...');
-      
-      // Check if TTS is available
-      const available = await this.isAvailable();
-      if (!available) {
-        console.warn('⚠️ Text-to-Speech is not available on this device');
-        return;
+      console.log('🎙️ Initializing Enhanced Text-to-Speech service...');
+
+      // Configure audio mode for TTS playback
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        shouldDuckAndroid: true,
+        playThroughEarpieceAndroid: false,
+      });
+
+      // Check backend TTS availability
+      const serviceStatus = await BackendTTSService.checkServiceAvailability();
+
+      if (serviceStatus.available) {
+        console.log('✅ Backend TTS service is available');
+        this.updateState({ isBackendAvailable: true });
+
+        // Get available voices
+        const voices = await BackendTTSService.getAvailableVoices();
+        console.log('🎤 Available Parler-TTS voices:', voices.length);
+
+        if (voices.length > 0) {
+          console.log('🎤 Available voices:', voices.map(v => ({ id: v.id, name: v.name })));
+          // Set default voice to first available
+          this.updateState({ currentVoice: voices[0].id });
+        }
+      } else {
+        console.warn('⚠️ Backend TTS service is not available:', serviceStatus.error);
+        this.updateState({ isBackendAvailable: false });
+
+        // Try to initialize the backend service
+        console.log('🔄 Attempting to initialize backend TTS service...');
+        const initResult = await BackendTTSService.initializeService();
+
+        if (initResult.success) {
+          console.log('✅ Backend TTS service initialized successfully');
+          this.updateState({ isBackendAvailable: true });
+        } else {
+          console.error('❌ Failed to initialize backend TTS service:', initResult.error);
+        }
       }
 
-      // Get available voices
-      const voices = await Speech.getAvailableVoicesAsync();
-      console.log('🎤 Available TTS voices:', voices.length);
-      
-      if (voices.length > 0) {
-        console.log('🎤 Sample voices:', voices.slice(0, 3).map(v => ({ name: v.name, language: v.language })));
-      }
-      
-      console.log('✅ TTS service initialized successfully');
-      
+      console.log('✅ TTS service setup complete');
+
     } catch (error) {
       console.error('❌ Error initializing TTS service:', error);
     }
   }
 
   /**
-   * Check if TTS is available on the device
+   * Check if TTS is available
    */
   async isAvailable(): Promise<boolean> {
     try {
-      const voices = await Speech.getAvailableVoicesAsync();
-      return voices.length > 0;
+      const serviceStatus = await BackendTTSService.checkServiceAvailability();
+      return serviceStatus.available;
     } catch {
       return false;
     }
@@ -74,7 +105,7 @@ class TextToSpeechService {
    */
   async getAvailableVoices() {
     try {
-      return await Speech.getAvailableVoicesAsync();
+      return await BackendTTSService.getAvailableVoices();
     } catch (error) {
       console.error('❌ Error getting available voices:', error);
       return [];
@@ -82,7 +113,22 @@ class TextToSpeechService {
   }
 
   /**
-   * Speak text using TTS
+   * Set the current voice
+   */
+  setVoice(voice: 'laura' | 'gary' | 'jon' | 'lea'): void {
+    this.updateState({ currentVoice: voice });
+    console.log('🎤 Voice changed to:', voice);
+  }
+
+  /**
+   * Get current voice
+   */
+  getCurrentVoice(): string {
+    return this.state.currentVoice;
+  }
+
+  /**
+   * Speak text using enhanced TTS
    */
   async speak(text: string, options: TTSOptions = {}): Promise<void> {
     try {
@@ -91,7 +137,7 @@ class TextToSpeechService {
         return;
       }
 
-      console.log('🔊 Speaking text:', text.substring(0, 50) + (text.length > 50 ? '...' : ''));
+      console.log('🎙️ Speaking text with Parler-TTS:', text.substring(0, 50) + (text.length > 50 ? '...' : ''));
 
       // Stop any current speech
       await this.stop();
@@ -103,47 +149,51 @@ class TextToSpeechService {
         currentText: text,
       });
 
-      // Default options
-      const speechOptions: Speech.SpeechOptions = {
-        language: options.language || (Platform.OS === 'ios' ? 'en-US' : 'en_US'),
-        pitch: options.pitch || 1.5,
-        rate: options.rate || 1.2, // Slightly slower for better comprehension
-        voice: options.voice,
-        onStart: () => {
-          console.log('🔊 TTS started speaking');
-          options.onStart?.();
-        },
-        onDone: () => {
-          console.log('✅ TTS finished speaking');
-          this.updateState({
-            isSpeaking: false,
-            isPaused: false,
-            currentText: null,
-          });
-          options.onDone?.();
-        },
-        onStopped: () => {
-          console.log('⏹️ TTS stopped');
-          this.updateState({
-            isSpeaking: false,
-            isPaused: false,
-            currentText: null,
-          });
-          options.onStopped?.();
-        },
-        onError: (error) => {
-          console.error('❌ TTS error:', error);
-          this.updateState({
-            isSpeaking: false,
-            isPaused: false,
-            currentText: null,
-          });
-          options.onError?.(error);
-        },
+      // Prepare TTS options for backend
+      const backendOptions: BackendTTSOptions = {
+        text,
+        voice: options.voice || this.state.currentVoice as 'laura' | 'gary' | 'jon' | 'lea',
+        speed: options.rate || 1.0,
+        pitch: options.pitch || 1.0,
       };
 
-      // Start speaking
-      await Speech.speak(text, speechOptions);
+      // Call onStart immediately
+      options.onStart?.();
+
+      // Generate speech using backend TTS
+      const result = await BackendTTSService.speak(backendOptions);
+
+      if (result.success && result.sound) {
+        console.log('✅ TTS audio generated successfully');
+        this.currentSound = result.sound;
+
+        // Set up sound event listeners
+        result.sound.setOnPlaybackStatusUpdate((status) => {
+          if (!status.isLoaded) return;
+
+          if (status.didJustFinish) {
+            console.log('✅ TTS playback finished');
+            this.updateState({
+              isSpeaking: false,
+              isPaused: false,
+              currentText: null,
+            });
+            options.onDone?.();
+          }
+        });
+
+        // Play the audio
+        await result.sound.playAsync();
+
+      } else {
+        console.error('❌ TTS generation failed:', result.error);
+        this.updateState({
+          isSpeaking: false,
+          isPaused: false,
+          currentText: null,
+        });
+        options.onError?.(new Error(result.error || 'TTS generation failed'));
+      }
 
     } catch (error) {
       console.error('❌ Error in TTS speak:', error);
@@ -160,53 +210,79 @@ class TextToSpeechService {
    * Speak text with streaming capability (for long responses)
    */
   async speakWithStreaming(text: string, options: TTSOptions = {}): Promise<void> {
-    // For streaming, we can split long text into sentences and speak them sequentially
+    // For streaming, split long text into sentences and speak them sequentially
     const sentences = this.splitIntoSentences(text);
-    
-    console.log(`🔊 Speaking ${sentences.length} sentences with streaming...`);
+
+    console.log(`🎙️ Speaking ${sentences.length} sentences with streaming...`);
+
+    // Update state for streaming
+    this.updateState({
+      isSpeaking: true,
+      isPaused: false,
+      currentText: text,
+    });
+
+    // Call onStart for the first sentence
+    options.onStart?.();
 
     for (let i = 0; i < sentences.length; i++) {
       const sentence = sentences[i].trim();
       if (sentence.length === 0) continue;
 
       try {
-        // Only call onStart for the first sentence
-        const isFirst = i === 0;
         const isLast = i === sentences.length - 1;
 
-        await new Promise<void>((resolve, reject) => {
-          Speech.speak(sentence, {
-            ...options,
-            language: options.language || (Platform.OS === 'ios' ? 'en-US' : 'en_US'),
-            pitch: options.pitch || 1.0,
-            rate: options.rate || 0.8,
-            onStart: isFirst ? options.onStart : undefined,
-            onDone: () => {
-              if (isLast) {
-                this.updateState({
-                  isSpeaking: false,
-                  isPaused: false,
-                  currentText: null,
-                });
-                options.onDone?.();
-              }
-              resolve();
-            },
-            onStopped: options.onStopped,
-            onError: (error) => {
-              options.onError?.(error);
-              reject(error);
-            },
-          });
+        // Generate speech for this sentence
+        const result = await BackendTTSService.speak({
+          text: sentence,
+          voice: options.voice || this.state.currentVoice as 'laura' | 'gary' | 'jon' | 'lea',
+          speed: options.rate || 1.0,
+          pitch: options.pitch || 1.0,
         });
 
-        // Small delay between sentences for natural flow
-        if (!isLast) {
-          await new Promise(resolve => setTimeout(resolve, 200));
+        if (result.success && result.sound) {
+          this.currentSound = result.sound;
+
+          // Play and wait for completion
+          await new Promise<void>((resolve, reject) => {
+            result.sound!.setOnPlaybackStatusUpdate((status) => {
+              if (!status.isLoaded) return;
+
+              if (status.didJustFinish) {
+                if (isLast) {
+                  this.updateState({
+                    isSpeaking: false,
+                    isPaused: false,
+                    currentText: null,
+                  });
+                  options.onDone?.();
+                }
+                resolve();
+              }
+            });
+
+            result.sound!.playAsync().catch(reject);
+          });
+
+          // Small delay between sentences for natural flow
+          if (!isLast) {
+            await new Promise(resolve => setTimeout(resolve, 300));
+          }
+
+        } else {
+          console.error(`❌ Error generating sentence ${i}:`, result.error);
+          if (i === 0) {
+            // If first sentence fails, call error callback
+            options.onError?.(new Error(result.error || 'TTS generation failed'));
+          }
+          break;
         }
 
       } catch (error) {
         console.error(`❌ Error speaking sentence ${i}:`, error);
+        if (i === 0) {
+          options.onError?.(error);
+        }
         break;
       }
     }
@@ -217,10 +293,12 @@ class TextToSpeechService {
    */
   async stop(): Promise<void> {
     try {
-      if (this.state.isSpeaking) {
+      if (this.state.isSpeaking && this.currentSound) {
         console.log('⏹️ Stopping TTS...');
-        await Speech.stop();
-        
+        await this.currentSound.stopAsync();
+        await this.currentSound.unloadAsync();
+        this.currentSound = null;
+
         this.updateState({
           isSpeaking: false,
           isPaused: false,
@@ -233,15 +311,14 @@ class TextToSpeechService {
   }
 
   /**
-   * Pause current TTS (if supported)
+   * Pause current TTS
    */
   async pause(): Promise<void> {
     try {
-      if (this.state.isSpeaking) {
+      if (this.state.isSpeaking && this.currentSound) {
         console.log('⏸️ Pausing TTS...');
-        // Note: Speech.pause() may not be available in all versions
-        await Speech.stop(); // Fallback to stop
-        
+        await this.currentSound.pauseAsync();
+
         this.updateState({
           isSpeaking: false,
           isPaused: true,
@@ -249,6 +326,25 @@ class TextToSpeechService {
       }
     } catch (error) {
       console.error('❌ Error pausing TTS:', error);
+    }
+  }
+
+  /**
+   * Resume paused TTS
+   */
+  async resume(): Promise<void> {
+    try {
+      if (this.state.isPaused && this.currentSound) {
+        console.log('▶️ Resuming TTS...');
+        await this.currentSound.playAsync();
+
+        this.updateState({
+          isSpeaking: true,
+          isPaused: false,
+        });
+      }
+    } catch (error) {
+      console.error('❌ Error resuming TTS:', error);
     }
   }
 
