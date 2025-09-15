@@ -27,16 +27,14 @@ interface RealtimeVoiceChatProps {
 }
 
 const processingMessages = [
-  "🔥 Cooking up something amazing...",
-  "🧠 Thinking deeply about your question...",
-  "⚡ Processing at light speed...",
-  "🎯 Crafting the perfect response...",
-  "🚀 Launching thoughts into orbit...",
-  "🌟 Brewing some digital magic...",
-  "🎨 Painting words with AI...",
-  "💎 Polishing the perfect answer...",
-  "🔮 Consulting the AI crystal ball...",
-  "🎪 Performing some computational acrobatics..."
+  "Thinking...",
+  "Processing your request...",
+  "Analyzing...",
+  "Generating response...",
+  "Almost ready...",
+  "Computing...",
+  "Understanding...",
+  "Preparing answer..."
 ];
 
 export function RealtimeVoiceChat({
@@ -71,15 +69,48 @@ export function RealtimeVoiceChat({
 
   const styles = StyleSheet.create({
     container: {
+      flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
-      padding: 24,
+      paddingHorizontal: 20,
+      paddingVertical: 40,
+      minHeight: 500,
     },
+
+    // Background Gradient
+    backgroundGradient: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      top: 0,
+      bottom: 0,
+    },
+
+    // Floating Card Container
+    cardContainer: {
+      backgroundColor: 'rgba(255, 255, 255, 0.95)',
+      borderRadius: 32,
+      padding: 32,
+      marginHorizontal: 16,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 20 },
+      shadowOpacity: 0.15,
+      shadowRadius: 30,
+      elevation: 20,
+      backdropFilter: 'blur(20px)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.3)',
+      minHeight: 400,
+      width: '100%',
+      maxWidth: 400,
+    },
+
+    // Stunning Voice Button
     voiceButtonContainer: {
       position: 'relative',
       alignItems: 'center',
       justifyContent: 'center',
-      marginBottom: 24,
+      marginBottom: 40,
     },
     voiceButton: {
       width: 100,
@@ -87,239 +118,301 @@ export function RealtimeVoiceChat({
       borderRadius: 50,
       alignItems: 'center',
       justifyContent: 'center',
-      shadowOffset: { width: 0, height: 8 },
-      shadowOpacity: 0.4,
-      shadowRadius: 12,
-      elevation: 12,
-      borderWidth: 3,
-      borderColor: 'transparent',
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.3,
+      shadowRadius: 20,
+      elevation: 15,
+      position: 'relative',
+      overflow: 'hidden',
     },
+
+    // Gradient Button States
     idleButton: {
-      backgroundColor: '#FF6B35',
       shadowColor: '#FF6B35',
-      borderColor: '#FF4500',
     },
     listeningButton: {
-      backgroundColor: '#00E676',
-      shadowColor: '#00E676',
-      borderColor: '#00C853',
+      shadowColor: '#00D4FF',
     },
     thinkingButton: {
-      backgroundColor: '#FFB300',
-      shadowColor: '#FFB300',
-      borderColor: '#FF8F00',
+      shadowColor: '#FFB800',
     },
     speakingButton: {
-      backgroundColor: '#3D5AFE',
-      shadowColor: '#3D5AFE',
-      borderColor: '#1E88E5',
+      shadowColor: '#FF3B82',
     },
     disabledButton: {
-      backgroundColor: colors.surfaceVariant,
-      shadowOpacity: 0,
-      elevation: 0,
-      borderColor: colors.border,
+      shadowOpacity: 0.1,
+      elevation: 5,
     },
-    glowRing: {
+
+    // Animated Rings
+    outerRing: {
       position: 'absolute',
-      borderRadius: 60,
-      borderWidth: 3,
+      borderRadius: 80,
+      borderWidth: 2,
+      borderColor: 'rgba(255, 255, 255, 0.3)',
     },
+    middleRing: {
+      position: 'absolute',
+      borderRadius: 65,
+      borderWidth: 2,
+      borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    innerRing: {
+      position: 'absolute',
+      borderRadius: 55,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.4)',
+    },
+
+    // Status Section with Glass Effect
     statusContainer: {
       alignItems: 'center',
-      marginBottom: 20,
-      minHeight: 80,
+      marginBottom: 32,
+      minHeight: 60,
+      paddingHorizontal: 24,
+      paddingVertical: 16,
+      backgroundColor: 'rgba(255, 255, 255, 0.6)',
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.3)',
     },
     statusText: {
       fontSize: 18,
-      color: colors.text,
+      color: '#1a1a1a',
       textAlign: 'center',
       fontWeight: '600',
-      marginBottom: 8,
+      marginBottom: 4,
+      letterSpacing: 0.5,
     },
     processingText: {
-      fontSize: 16,
-      color: '#FFB300',
+      fontSize: 14,
+      color: '#666',
       textAlign: 'center',
       fontWeight: '500',
       fontStyle: 'italic',
-      marginTop: 4,
+    },
+
+    // Beautiful Message Bubbles
+    messageContainer: {
+      width: '100%',
+      paddingHorizontal: 8,
+      marginBottom: 24,
     },
     messagePreview: {
-      marginTop: 12,
+      marginBottom: 12,
       paddingHorizontal: 20,
-      paddingVertical: 12,
-      backgroundColor: colors.surfaceVariant,
-      borderRadius: 16,
-      maxWidth: 320,
-      borderLeftWidth: 4,
+      paddingVertical: 16,
+      borderRadius: 25,
+      maxWidth: '85%',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.2,
+      shadowRadius: 10,
+      elevation: 8,
     },
     userMessagePreview: {
-      borderLeftColor: '#00E676',
-      backgroundColor: 'rgba(0, 230, 118, 0.1)',
+      alignSelf: 'flex-end',
+      marginLeft: '15%',
     },
     aiMessagePreview: {
-      borderLeftColor: '#3D5AFE',
-      backgroundColor: 'rgba(61, 90, 254, 0.1)',
+      alignSelf: 'flex-start',
+      marginRight: '15%',
     },
     messageText: {
-      fontSize: 14,
-      color: colors.text,
-      textAlign: 'center',
-      lineHeight: 20,
+      fontSize: 15,
+      lineHeight: 22,
+      fontWeight: '500',
     },
     userMessageText: {
-      color: '#00C853',
-      fontWeight: '500',
+      color: 'white',
     },
     aiMessageText: {
-      color: '#3D5AFE',
-      fontWeight: '500',
+      color: 'white',
     },
+
+    // Floating Controls
     controlsContainer: {
       flexDirection: 'row',
-      marginTop: 20,
-      gap: 12,
+      marginTop: 16,
+      gap: 16,
       alignItems: 'center',
+      justifyContent: 'center',
     },
     controlButton: {
-      paddingHorizontal: 16,
-      paddingVertical: 10,
+      paddingHorizontal: 24,
+      paddingVertical: 12,
       borderRadius: 25,
-      backgroundColor: colors.surfaceVariant,
-      borderWidth: 2,
-      borderColor: colors.border,
-      minWidth: 80,
+      minWidth: 100,
       alignItems: 'center',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.2,
+      shadowRadius: 10,
+      elevation: 8,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.3)',
     },
     controlButtonActive: {
-      backgroundColor: '#FF6B35',
-      borderColor: '#FF4500',
+      shadowOpacity: 0.3,
+      elevation: 12,
     },
     controlButtonText: {
-      fontSize: 12,
-      fontWeight: '700',
-      color: colors.text,
+      fontSize: 16,
+      fontWeight: '600',
+      color: '#666',
     },
     controlButtonTextActive: {
       color: 'white',
     },
-    voiceButton2: {
-      paddingHorizontal: 14,
-      paddingVertical: 8,
+
+    // Voice Selection Button
+    voiceSelectButton: {
+      paddingHorizontal: 20,
+      paddingVertical: 10,
       borderRadius: 20,
-      backgroundColor: colors.primary + '20',
+      alignItems: 'center',
+      backgroundColor: 'rgba(255, 255, 255, 0.8)',
       borderWidth: 1,
-      borderColor: colors.primary + '40',
+      borderColor: 'rgba(255, 255, 255, 0.4)',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.15,
+      shadowRadius: 8,
+      elevation: 5,
     },
-    voiceButtonText: {
-      fontSize: 11,
+    voiceSelectButtonText: {
+      fontSize: 14,
       fontWeight: '600',
-      color: colors.primary,
+      color: '#666',
     },
+
+    // Glass Effect Error States
     unsupportedContainer: {
       alignItems: 'center',
-      padding: 32,
-      backgroundColor: 'rgba(244, 67, 54, 0.1)',
-      borderRadius: 20,
-      borderWidth: 2,
-      borderColor: 'rgba(244, 67, 54, 0.3)',
+      padding: 40,
+      backgroundColor: 'rgba(255, 255, 255, 0.9)',
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.3)',
+      margin: 20,
+      shadowOffset: { width: 0, height: 10 },
+      shadowOpacity: 0.15,
+      shadowRadius: 20,
+      elevation: 10,
     },
     unsupportedText: {
       fontSize: 16,
-      color: '#D32F2F',
+      color: '#666',
       textAlign: 'center',
-      marginTop: 12,
+      marginTop: 16,
       fontWeight: '500',
+      lineHeight: 24,
     },
     errorText: {
-      fontSize: 14,
-      color: '#FF5722',
+      fontSize: 15,
+      color: '#FF3B82',
       textAlign: 'center',
-      marginTop: 8,
-      fontWeight: '500',
+      marginTop: 12,
+      fontWeight: '600',
     },
 
-    // Voice Selector Modal Styles
+    // Stunning Modal
     modalOverlay: {
       flex: 1,
       backgroundColor: 'rgba(0, 0, 0, 0.6)',
       justifyContent: 'center',
       alignItems: 'center',
+      backdropFilter: 'blur(10px)',
     },
     modalContainer: {
-      backgroundColor: colors.surface,
+      backgroundColor: 'rgba(255, 255, 255, 0.95)',
       borderRadius: 24,
-      padding: 24,
+      padding: 32,
       margin: 20,
-      maxHeight: '70%',
-      minWidth: 300,
-      shadowColor: colors.shadow,
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.3,
-      shadowRadius: 16,
-      elevation: 16,
+      maxHeight: '80%',
+      minWidth: 340,
+      shadowColor: '#000',
+      shadowOffset: { width: 0, height: 20 },
+      shadowOpacity: 0.25,
+      shadowRadius: 30,
+      elevation: 25,
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.3)',
     },
     modalTitle: {
-      fontSize: 20,
+      fontSize: 22,
       fontWeight: '700',
-      color: colors.text,
+      color: '#1a1a1a',
       textAlign: 'center',
-      marginBottom: 20,
+      marginBottom: 32,
+      letterSpacing: 0.5,
     },
     voiceOption: {
       flexDirection: 'row',
       alignItems: 'center',
-      paddingVertical: 12,
-      paddingHorizontal: 16,
-      borderRadius: 12,
+      paddingVertical: 16,
+      paddingHorizontal: 20,
+      borderRadius: 16,
       marginBottom: 8,
-      borderWidth: 2,
-      borderColor: 'transparent',
+      backgroundColor: 'rgba(255, 255, 255, 0.7)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.3)',
+      shadowOffset: { width: 0, height: 3 },
+      shadowOpacity: 0.1,
+      shadowRadius: 8,
+      elevation: 3,
     },
     voiceOptionSelected: {
-      backgroundColor: colors.primary + '20',
-      borderColor: colors.primary,
+      backgroundColor: 'rgba(255, 107, 53, 0.1)',
+      borderColor: 'rgba(255, 107, 53, 0.3)',
+      shadowColor: '#FF6B35',
+      shadowOpacity: 0.2,
     },
     voiceOptionText: {
       fontSize: 16,
-      color: colors.text,
-      marginLeft: 12,
+      color: '#1a1a1a',
+      marginLeft: 16,
       flex: 1,
+      fontWeight: '600',
     },
     voiceOptionMeta: {
-      fontSize: 12,
-      color: colors.textSecondary,
-      marginLeft: 12,
+      fontSize: 13,
+      color: '#666',
+      marginLeft: 16,
+      fontWeight: '500',
     },
     modalButtons: {
       flexDirection: 'row',
       justifyContent: 'space-between',
-      marginTop: 20,
+      marginTop: 32,
+      gap: 16,
     },
     modalButton: {
-      paddingVertical: 12,
+      paddingVertical: 16,
       paddingHorizontal: 24,
       borderRadius: 20,
       flex: 1,
-      marginHorizontal: 6,
       alignItems: 'center',
+      shadowOffset: { width: 0, height: 5 },
+      shadowOpacity: 0.2,
+      shadowRadius: 10,
+      elevation: 8,
     },
     modalButtonPrimary: {
-      backgroundColor: colors.primary,
+      shadowColor: '#FF6B35',
     },
     modalButtonSecondary: {
-      backgroundColor: colors.surfaceVariant,
-      borderWidth: 2,
-      borderColor: colors.border,
+      backgroundColor: 'rgba(255, 255, 255, 0.8)',
+      borderWidth: 1,
+      borderColor: 'rgba(255, 255, 255, 0.4)',
+      shadowColor: '#000',
+      shadowOpacity: 0.1,
     },
     modalButtonText: {
-      fontSize: 14,
-      fontWeight: '600',
+      fontSize: 16,
+      fontWeight: '700',
       color: 'white',
     },
     modalButtonTextSecondary: {
-      color: colors.text,
+      color: '#666',
+      fontWeight: '600',
     },
   });
 
@@ -351,9 +444,9 @@ export function RealtimeVoiceChat({
         if (!supported) {
           setStatusMessage('Voice features not supported');
         } else if (!permission) {
-          setStatusMessage('Microphone permission required');
+          setStatusMessage('Tap to enable microphone');
         } else {
-          setStatusMessage('Ready to start conversation');
+          setStatusMessage('Ready to chat');
         }
       } catch (error) {
         console.error('❌ Error initializing realtime voice chat:', error);
@@ -691,7 +784,7 @@ export function RealtimeVoiceChat({
   const getButtonIcon = () => {
     if (!isSupported || !hasPermission) return 'mic-off';
     if (isListening) return 'mic';
-    if (isThinking) return 'psychology';
+    if (isThinking) return 'auto-awesome';
     if (isSpeaking) return 'volume-up';
     if (conversationActive) return 'stop';
     return 'mic';
@@ -707,154 +800,268 @@ export function RealtimeVoiceChat({
     return 1;
   };
 
-  const getGlowColor = () => {
-    if (isListening) return 'rgba(0, 230, 118, 0.6)';
-    if (isThinking) return 'rgba(255, 179, 0, 0.6)';
-    if (isSpeaking) return 'rgba(61, 90, 254, 0.6)';
-    return 'rgba(255, 107, 53, 0.6)';
+  const getButtonGradient = () => {
+    if (isListening) return ['#00D4FF', '#0099CC'];
+    if (isThinking) return ['#FFB800', '#FF8F00'];
+    if (isSpeaking) return ['#FF3B82', '#E91E63'];
+    return ['#FF6B35', '#E55A2B'];
   };
+
+  const getBackgroundGradient = () => {
+    if (isListening) return ['#E3F2FD', '#BBDEFB', '#90CAF9'];
+    if (isThinking) return ['#FFF8E1', '#FFECB3', '#FFE082'];
+    if (isSpeaking) return ['#FCE4EC', '#F8BBD9', '#F48FB1'];
+    return ['#FFF3E0', '#FFE0B2', '#FFCC80'];
+  };
+
+  const getUserMessageGradient = () => ['#4FC3F7', '#29B6F6'];
+  const getAIMessageGradient = () => ['#FF6B35', '#FF8A65'];
+  const getControlGradient = () => ['#E3F2FD', '#BBDEFB'];
 
   if (isSupported === null) {
     return (
       <View style={styles.container}>
-        <ActivityIndicator size="large" color="#FF6B35" />
-        <Text style={styles.statusText}>Initializing Embr Voice...</Text>
+        <LinearGradient
+          colors={['#FFF3E0', '#FFE0B2', '#FFCC80']}
+          style={styles.backgroundGradient}
+        />
+        <View style={styles.cardContainer}>
+          <ActivityIndicator size="large" color="#FF6B35" />
+          <Text style={styles.statusText}>Initializing voice...</Text>
+        </View>
       </View>
     );
   }
 
   if (!isSupported) {
     return (
-      <View style={styles.unsupportedContainer}>
-        <MaterialIcons name="mic-off" size={48} color="#D32F2F" />
-        <Text style={styles.unsupportedText}>
-          {Platform.OS === 'web'
-            ? 'Voice features are not supported in this browser. Try Chrome or Firefox.'
-            : 'Voice features are not available on this device.'
-          }
-        </Text>
+      <View style={styles.container}>
+        <LinearGradient
+          colors={['#FFEBEE', '#FFCDD2', '#EF9A9A']}
+          style={styles.backgroundGradient}
+        />
+        <View style={styles.unsupportedContainer}>
+          <MaterialIcons name="mic-off" size={60} color="#FF3B82" />
+          <Text style={styles.unsupportedText}>
+            {Platform.OS === 'web'
+              ? 'Voice features are not supported in this browser. Try Chrome or Firefox.'
+              : 'Voice features are not available on this device.'
+            }
+          </Text>
+        </View>
       </View>
     );
   }
 
   if (!hasPermission) {
     return (
-      <View style={styles.unsupportedContainer}>
-        <TouchableOpacity
-          style={[styles.voiceButton, styles.disabledButton]}
-          onPress={handleButtonPress}
-        >
-          <MaterialIcons name="mic-off" size={40} color={colors.textSecondary} />
-        </TouchableOpacity>
-        <Text style={styles.errorText}>
-          Microphone permission required
-        </Text>
-        <Text style={styles.statusText}>
-          Tap to enable microphone access
-        </Text>
+      <View style={styles.container}>
+        <LinearGradient
+          colors={['#FFF8E1', '#FFECB3', '#FFE082']}
+          style={styles.backgroundGradient}
+        />
+        <View style={styles.unsupportedContainer}>
+          <TouchableOpacity
+            style={[styles.voiceButton, styles.disabledButton]}
+            onPress={handleButtonPress}
+          >
+            <LinearGradient
+              colors={['#BDBDBD', '#9E9E9E']}
+              style={StyleSheet.absoluteFill}
+            />
+            <MaterialIcons name="mic-off" size={40} color="white" />
+          </TouchableOpacity>
+          <Text style={styles.errorText}>
+            Microphone permission required
+          </Text>
+          <Text style={styles.statusText}>
+            Tap to enable microphone access
+          </Text>
+        </View>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <View style={styles.voiceButtonContainer}>
-        {/* Animated glow ring */}
-        <Animated.View
-          style={[
-            styles.glowRing,
-            {
-              width: 120,
-              height: 120,
-              borderColor: getGlowColor(),
-              opacity: glowAnimation.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.3, 0.8],
-              }),
-              transform: [{
-                scale: glowAnimation.interpolate({
+      {/* Dynamic Background Gradient */}
+      <LinearGradient
+        colors={getBackgroundGradient()}
+        style={styles.backgroundGradient}
+      />
+
+      {/* Floating Glass Card */}
+      <View style={styles.cardContainer}>
+        {/* Beautiful Message Container */}
+        <View style={styles.messageContainer}>
+          {lastUserMessage && (
+            <View style={[styles.messagePreview, styles.userMessagePreview]}>
+              <LinearGradient
+                colors={getUserMessageGradient()}
+                style={StyleSheet.absoluteFill}
+                start={{x: 0, y: 0}}
+                end={{x: 1, y: 1}}
+              />
+              <Text style={[styles.messageText, styles.userMessageText]}>
+                {lastUserMessage.substring(0, 100)}{lastUserMessage.length > 100 ? '...' : ''}
+              </Text>
+            </View>
+          )}
+
+          {lastAIMessage && (
+            <View style={[styles.messagePreview, styles.aiMessagePreview]}>
+              <LinearGradient
+                colors={getAIMessageGradient()}
+                style={StyleSheet.absoluteFill}
+                start={{x: 0, y: 0}}
+                end={{x: 1, y: 1}}
+              />
+              <Text style={[styles.messageText, styles.aiMessageText]}>
+                {lastAIMessage.substring(0, 100)}{lastAIMessage.length > 100 ? '...' : ''}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <View style={styles.voiceButtonContainer}>
+          {/* Animated Rings */}
+          <Animated.View
+            style={[
+              styles.outerRing,
+              {
+                width: 160,
+                height: 160,
+                opacity: glowAnimation.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [1, 1.2],
+                  outputRange: [0.2, 0.4],
                 }),
-              }],
-            }
-          ]}
-        />
+                transform: [{
+                  scale: glowAnimation.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.1],
+                  }),
+                }],
+              }
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.middleRing,
+              {
+                width: 130,
+                height: 130,
+                opacity: glowAnimation.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.3, 0.6],
+                }),
+                transform: [{
+                  scale: glowAnimation.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.15],
+                  }),
+                }],
+              }
+            ]}
+          />
+          <Animated.View
+            style={[
+              styles.innerRing,
+              {
+                width: 110,
+                height: 110,
+                opacity: glowAnimation.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.4, 0.8],
+                }),
+                transform: [{
+                  scale: glowAnimation.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [1, 1.2],
+                  }),
+                }],
+              }
+            ]}
+          />
 
-        <Animated.View
-          style={[
-            { transform: [{ scale: getAnimatedScale() }] }
-          ]}
-        >
-          <TouchableOpacity
-            style={[styles.voiceButton, getButtonStyle()]}
-            onPress={handleButtonPress}
-            disabled={disabled || !isSupported || !hasPermission}
-            activeOpacity={0.8}
+          <Animated.View
+            style={[
+              { transform: [{ scale: getAnimatedScale() }] }
+            ]}
           >
-            <MaterialIcons
-              name={getButtonIcon()}
-              size={40}
-              color="white"
+            <TouchableOpacity
+              style={[styles.voiceButton, getButtonStyle()]}
+              onPress={handleButtonPress}
+              disabled={disabled || !isSupported || !hasPermission}
+              activeOpacity={0.8}
+            >
+              <LinearGradient
+                colors={getButtonGradient()}
+                style={StyleSheet.absoluteFill}
+                start={{x: 0, y: 0}}
+                end={{x: 1, y: 1}}
+              />
+              <MaterialIcons
+                name={getButtonIcon()}
+                size={40}
+                color="white"
+              />
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+
+        <View style={styles.statusContainer}>
+          <Text style={styles.statusText}>
+            {statusMessage}
+          </Text>
+
+          {isThinking && processingMessage && (
+            <Text style={styles.processingText}>
+              {processingMessage}
+            </Text>
+          )}
+        </View>
+
+        {/* Beautiful Floating Controls */}
+        <View style={styles.controlsContainer}>
+          <TouchableOpacity
+            style={[
+              styles.controlButton,
+              conversationActive && styles.controlButtonActive
+            ]}
+            onPress={handleButtonPress}
+            disabled={!isSupported || disabled}
+          >
+            <LinearGradient
+              colors={conversationActive ? ['#FF6B35', '#E55A2B'] : getControlGradient()}
+              style={StyleSheet.absoluteFill}
+              start={{x: 0, y: 0}}
+              end={{x: 1, y: 1}}
             />
+            <Text style={[
+              styles.controlButtonText,
+              conversationActive && styles.controlButtonTextActive
+            ]}>
+              {conversationActive ? 'Stop' : 'Start'}
+            </Text>
           </TouchableOpacity>
-        </Animated.View>
-      </View>
 
-      <View style={styles.statusContainer}>
-        <Text style={styles.statusText}>
-          {statusMessage}
-        </Text>
-
-        {isThinking && processingMessage && (
-          <Text style={styles.processingText}>
-            {processingMessage}
-          </Text>
-        )}
-      </View>
-
-      {/* Message previews */}
-      {lastUserMessage && (
-        <View style={[styles.messagePreview, styles.userMessagePreview]}>
-          <Text style={[styles.messageText, styles.userMessageText]}>
-            You: {lastUserMessage.substring(0, 80)}{lastUserMessage.length > 80 ? '...' : ''}
-          </Text>
+          {Platform.OS === 'web' && availableVoices.length > 0 && (
+            <TouchableOpacity
+              style={styles.voiceSelectButton}
+              onPress={() => setShowVoiceSelector(true)}
+            >
+              <Text style={styles.voiceSelectButtonText}>
+                Voice
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
-      )}
-
-      {lastAIMessage && (
-        <View style={[styles.messagePreview, styles.aiMessagePreview]}>
-          <Text style={[styles.messageText, styles.aiMessageText]}>
-            AI: {lastAIMessage.substring(0, 80)}{lastAIMessage.length > 80 ? '...' : ''}
-          </Text>
-        </View>
-      )}
-
-      {/* Controls */}
-      <View style={styles.controlsContainer}>
-        <TouchableOpacity
-          style={[
-            styles.controlButton,
-            conversationActive && styles.controlButtonActive
-          ]}
-          onPress={handleButtonPress}
-          disabled={!isSupported || disabled}
-        >
-          <Text style={[
-            styles.controlButtonText,
-            conversationActive && styles.controlButtonTextActive
-          ]}>
-            {conversationActive ? 'Stop' : 'Start'} Chat
-          </Text>
-        </TouchableOpacity>
-
-       
       </View>
 
-      {/* Voice Selector Modal */}
+      {/* Stunning Voice Selector Modal */}
       <Modal
         visible={showVoiceSelector}
-        animationType="slide"
+        animationType="fade"
         transparent={true}
         onRequestClose={() => setShowVoiceSelector(false)}
       >
@@ -874,8 +1081,8 @@ export function RealtimeVoiceChat({
                 >
                   <MaterialIcons
                     name={selectedVoice === voice.name ? "radio-button-checked" : "radio-button-unchecked"}
-                    size={20}
-                    color={selectedVoice === voice.name ? colors.primary : colors.textSecondary}
+                    size={24}
+                    color={selectedVoice === voice.name ? "#FF6B35" : "#999"}
                   />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.voiceOptionText}>{voice.name}</Text>
@@ -901,6 +1108,12 @@ export function RealtimeVoiceChat({
                 style={[styles.modalButton, styles.modalButtonPrimary]}
                 onPress={() => setShowVoiceSelector(false)}
               >
+                <LinearGradient
+                  colors={['#FF6B35', '#E55A2B']}
+                  style={StyleSheet.absoluteFill}
+                  start={{x: 0, y: 0}}
+                  end={{x: 1, y: 1}}
+                />
                 <Text style={styles.modalButtonText}>Done</Text>
               </TouchableOpacity>
             </View>
