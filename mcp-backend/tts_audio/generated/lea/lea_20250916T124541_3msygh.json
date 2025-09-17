@@ -1,0 +1,11 @@
+{
+  "text": "Hello from Lea voice",
+  "voice": "lea",
+  "azureVoice": "en-US-AriaNeural",
+  "speed": 1,
+  "timestamp": "2025-09-16T12:45:41.264Z",
+  "duration": 2,
+  "sampleRate": 16000,
+  "fileName": "lea_20250916T124541_3msygh.wav",
+  "textLength": 20
+}

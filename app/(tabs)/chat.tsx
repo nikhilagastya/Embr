@@ -20,6 +20,7 @@ import { ChatMessage } from '../../types/chat';
 import { ChatService } from '../../services/chatService';
 import { SessionService } from '../../services/sessionService';
 import { Session, Message } from '../../types/session';
+import { BackendTTSService, TTSVoice } from '../../services/backendTTSService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SessionList } from '../../components/SessionList';
 import { ThinkingAnimation } from '../../components/ThinkingAnimation';
@@ -522,6 +523,16 @@ export default function Chat() {
       color: colors.text,
       fontWeight: '600',
     },
+    streamingContainer: {
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      marginBottom: 8,
+    },
+    thinkingContainer: {
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      alignItems: 'center',
+    },
   });
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputText, setInputText] = useState('');
@@ -544,7 +555,7 @@ export default function Chat() {
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [forceStopVoice, setForceStopVoice] = useState(false);
   const [showVoiceSelection, setShowVoiceSelection] = useState(false);
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [availableVoices, setAvailableVoices] = useState<TTSVoice[]>([]);
   const [selectedVoice, setSelectedVoice] = useState<string>('');
   const flatListRef = useRef<FlatList>(null);
   const [autoRecord, setautoRecord] = useState(false)
@@ -657,32 +668,32 @@ useEffect(() => {
     }
   }, [isRecordingVoice]);
 
-  // Load available voices on component mount
+  // Load available Parler-TTS voices on component mount
   useEffect(() => {
-    const loadVoices = () => {
-      const voices = realtimeVoiceService.getAvailableVoices();
-      setAvailableVoices(voices);
+    const loadVoices = async () => {
+      try {
+        const voices = await BackendTTSService.getAvailableVoices();
+        setAvailableVoices(voices);
 
-      // Set current voice if available
-      const currentVoice = realtimeVoiceService.getCurrentVoice();
-      if (currentVoice) {
-        setSelectedVoice(currentVoice);
-      } else if (voices.length > 0) {
-        setSelectedVoice(voices[0].name);
+        if (voices.length > 0) {
+          setSelectedVoice(voices[0].id); // Use voice ID instead of name
+        }
+      } catch (error) {
+        console.error('❌ Error loading TTS voices:', error);
+        // Fallback to default voices if backend is unavailable
+        const fallbackVoices = [
+          { id: 'laura', name: 'Laura', description: 'Young woman with expressive voice', language: 'en-US' },
+          { id: 'gary', name: 'Gary', description: 'Man with deep voice', language: 'en-US' },
+          { id: 'jon', name: 'Jon', description: 'Man with moderate voice', language: 'en-US' },
+          { id: 'lea', name: 'Lea', description: 'Young woman with high-pitched voice', language: 'en-US' }
+        ];
+        setAvailableVoices(fallbackVoices);
+        setSelectedVoice('laura');
       }
     };
 
     // Load voices immediately
     loadVoices();
-
-    // Also listen for voices changed event (for web browsers)
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.addEventListener('voiceschanged', loadVoices);
-
-      return () => {
-        window.speechSynthesis.removeEventListener('voiceschanged', loadVoices);
-      };
-    }
   }, []);
 
   const initializeAppMode = async () => {
@@ -1189,12 +1200,10 @@ useEffect(() => {
     }
   };
 
-  const handleVoiceSelection = (voiceName: string) => {
-    const success = realtimeVoiceService.setVoice(voiceName);
-    if (success) {
-      setSelectedVoice(voiceName);
-      console.log('🎤 Voice changed to:', voiceName);
-    }
+  const handleVoiceSelection = (voiceId: string) => {
+    // For Parler-TTS, we just store the voice ID
+    setSelectedVoice(voiceId);
+    console.log('🎤 Voice changed to:', voiceId);
     setShowVoiceSelection(false);
   };
 
@@ -1638,7 +1647,26 @@ useEffect(() => {
             )
           }
 
-          {/* Note: Removed streaming message and thinking animation for cleaner voice experience */}
+          {/* Streaming Message */}
+          {streamingMessage && (
+            <View style={styles.streamingContainer}>
+              <StreamingMessage
+                content={streamingMessage.content}
+                isStreaming={streamingMessage.isStreaming}
+                toolName={streamingMessage.toolName}
+                toolStatus={streamingMessage.toolStatus}
+                enableTTS={true}
+                selectedVoice={selectedVoice as 'laura' | 'gary' | 'jon' | 'lea'}
+              />
+            </View>
+          )}
+
+          {/* Thinking Animation */}
+          {thinkingMessage && (
+            <View style={styles.thinkingContainer}>
+              <ThinkingAnimation message={thinkingMessage} />
+            </View>
+          )}
 
 
 
@@ -1771,24 +1799,24 @@ useEffect(() => {
 
               <FlatList
                 data={availableVoices}
-                keyExtractor={(item) => item.name}
+                keyExtractor={(item) => item.id}
                 renderItem={({ item }) => (
                   <TouchableOpacity
                     style={[
                       styles.voiceItem,
-                      selectedVoice === item.name && styles.selectedVoiceItem
+                      selectedVoice === item.id && styles.selectedVoiceItem
                     ]}
-                    onPress={() => handleVoiceSelection(item.name)}
+                    onPress={() => handleVoiceSelection(item.id)}
                   >
                     <Ionicons
-                      name={selectedVoice === item.name ? "checkmark-circle" : "person-outline"}
+                      name={selectedVoice === item.id ? "checkmark-circle" : "person-outline"}
                       size={24}
-                      color={selectedVoice === item.name ? colors.primary : colors.textSecondary}
+                      color={selectedVoice === item.id ? colors.primary : colors.textSecondary}
                     />
                     <View style={styles.voiceInfo}>
                       <Text style={styles.voiceName}>{item.name}</Text>
                       <Text style={styles.voiceLanguage}>
-                        {item.lang} • {item.localService ? 'Local' : 'Remote'}
+                        {item.description} • {item.language}
                       </Text>
                     </View>
                   </TouchableOpacity>

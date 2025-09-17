@@ -1,0 +1,11 @@
+{
+  "text": "This is Gary speaking with a deep voice",
+  "voice": "gary",
+  "azureVoice": "en-US-BrandonNeural",
+  "speed": 1,
+  "timestamp": "2025-09-16T12:30:14.709Z",
+  "duration": 4,
+  "sampleRate": 16000,
+  "fileName": "gary_20250916T123014_97nmog.wav",
+  "textLength": 39
+}

@@ -28,7 +28,7 @@ export interface TTSVoice {
 }
 
 export class BackendTTSService {
-  private static baseUrl = process.env.EXPO_PUBLIC_MCP_BASE_URL || 'http://localhost:3001';
+  private static baseUrl = process.env.EXPO_PUBLIC_MCP_BASE_URL || 'http://localhost:3001/api';
   private static soundCache = new Map<string, Audio.Sound>();
 
   /**
@@ -36,7 +36,7 @@ export class BackendTTSService {
    */
   static async getAvailableVoices(): Promise<TTSVoice[]> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/tts/voices`, {
+      const response = await fetch(`${this.baseUrl}/tts/voices`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -127,7 +127,7 @@ export class BackendTTSService {
       }
 
       // Request speech generation from backend
-      const response = await fetch(`${this.baseUrl}/api/tts/generate`, {
+      const response = await fetch(`${this.baseUrl}/tts/generate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -204,7 +204,7 @@ export class BackendTTSService {
       console.log(`🎙️ Backend TTS stream: "${text.substring(0, 50)}..." with voice: ${voice}`);
 
       // Stream audio directly from backend
-      const response = await fetch(`${this.baseUrl}/api/tts/stream`, {
+      const response = await fetch(`${this.baseUrl}/tts/stream`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -284,7 +284,7 @@ export class BackendTTSService {
     error?: string;
   }> {
     try {
-      const response = await fetch(`${this.baseUrl}/api/tts/status`, {
+      const response = await fetch(`${this.baseUrl}/tts/status`, {
         method: 'GET',
         headers: {
           'Content-Type': 'application/json',
@@ -322,7 +322,7 @@ export class BackendTTSService {
     try {
       console.log('🎙️ Initializing backend TTS service...');
 
-      const response = await fetch(`${this.baseUrl}/api/tts/initialize`, {
+      const response = await fetch(`${this.baseUrl}/tts/initialize`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

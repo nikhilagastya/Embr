@@ -1,10 +1,14 @@
 import fs from 'fs';
 import path from 'path';
 import { Buffer } from 'buffer';
+import { AzureSpeechService } from './azureSpeechService';
 
-// Mock pipeline implementation
-const mockPipeline = {
-  // Mock implementation - will be replaced with actual Parler-TTS
+// Voice mapping for Parler-TTS names to Azure voices
+const VOICE_MAPPING = {
+  laura: 'en-US-JennyMultilingualNeural', // Young woman with expressive voice
+  gary: 'en-US-BrandonNeural',          // Man with deep voice
+  jon: 'en-US-RyanMultilingualNeural',  // Man with moderate voice
+  lea: 'en-US-AriaNeural'               // Young woman with high-pitched voice
 };
 
 export interface TTSOptions {
@@ -29,16 +33,33 @@ export interface TTSResult {
 
 export class TTSService {
   private static instance: TTSService;
-  private ttsModel: any | null = null;
+  private azureSpeechService: AzureSpeechService | null = null;
   private isInitialized = false;
   private initializationPromise: Promise<void> | null = null;
   private audioDir: string;
 
   private constructor() {
-    // Create audio directory for storing generated files
-    this.audioDir = path.join(process.cwd(), 'audio_cache');
-    if (!fs.existsSync(this.audioDir)) {
-      fs.mkdirSync(this.audioDir, { recursive: true });
+    // Create organized TTS audio directory structure
+    this.audioDir = path.join(process.cwd(), 'tts_audio');
+    this.initializeDirectories();
+  }
+
+  private initializeDirectories(): void {
+    // Create main TTS audio directories
+    const dirs = [
+      this.audioDir,
+      path.join(this.audioDir, 'generated'),
+      path.join(this.audioDir, 'archived'),
+      path.join(this.audioDir, 'generated', 'laura'),
+      path.join(this.audioDir, 'generated', 'gary'),
+      path.join(this.audioDir, 'generated', 'jon'),
+      path.join(this.audioDir, 'generated', 'lea'),
+    ];
+
+    for (const dir of dirs) {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
     }
   }
 
@@ -67,33 +88,33 @@ export class TTSService {
 
   private async _initializeModel(): Promise<void> {
     try {
-      console.log('🎙️ Initializing Mock TTS service (Parler-TTS disabled for now)...');
+      console.log('🎙️ Initializing Azure TTS service...');
 
-      // Mock implementation - will be replaced with actual Parler-TTS
-      this.ttsModel = mockPipeline;
+      // Initialize Azure Speech Service
+      this.azureSpeechService = AzureSpeechService.getInstance();
 
       this.isInitialized = true;
-      console.log('✅ Mock TTS service initialized successfully');
+      console.log('✅ Azure TTS service initialized successfully');
     } catch (error) {
-      console.error('❌ Error initializing TTS model:', error);
+      console.error('❌ Error initializing Azure TTS service:', error);
       this.isInitialized = false;
       this.initializationPromise = null;
-      throw new Error(`Failed to initialize TTS model: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      throw new Error(`Failed to initialize Azure TTS service: ${error instanceof Error ? error.message : 'Unknown error'}`);
     }
   }
 
   /**
-   * Generate speech from text using Parler-TTS
+   * Generate speech from text using Azure TTS
    */
   public async generateSpeech(options: TTSOptions): Promise<TTSResult> {
     try {
-      // Ensure model is initialized
+      // Ensure service is initialized
       if (!this.isInitialized) {
         await this.initialize();
       }
 
-      if (!this.ttsModel) {
-        throw new Error('TTS model not initialized');
+      if (!this.azureSpeechService) {
+        throw new Error('Azure TTS service not initialized');
       }
 
       const { text, voice = 'laura', speed = 1.0 } = options;
@@ -115,66 +136,72 @@ export class TTSService {
 
       console.log(`🎙️ Generating speech for: "${text.substring(0, 50)}..." with voice: ${voice}`);
 
-      // Prepare voice description for Parler-TTS
-      const voiceDescriptions = {
-        laura: "A young woman with a slightly low-pitched voice delivers her words quite expressively, in a very confined sounding environment with clear audio quality.",
-        gary: "A man with a deep voice speaks slowly with clear audio quality in a very confined sounding environment.",
-        jon: "A man with a moderate voice speaks at a normal pace with clear audio quality in a very confined sounding environment.",
-        lea: "A young woman with a high-pitched voice speaks quite fast with clear audio quality in a very confined sounding environment."
-      };
+      // Get Azure voice name for the selected voice
+      const azureVoiceName = VOICE_MAPPING[voice] || VOICE_MAPPING.laura;
 
-      const voiceDescription = voiceDescriptions[voice] || voiceDescriptions.laura;
+      // Temporarily set the voice for this request
+      const originalConfig = this.azureSpeechService as any;
+      if (originalConfig.speechConfig) {
+        originalConfig.speechConfig.speechSynthesisVoiceName = azureVoiceName;
+      }
 
-      // Mock audio generation (temporary - will be replaced with Parler-TTS)
       const startTime = Date.now();
-      console.log(`🎙️ Mock TTS: Generating speech for "${text}" with voice ${voice}`);
+      console.log(`🎙️ Azure TTS: Generating speech with voice "${azureVoiceName}"`);
 
-      // Create a simple tone/beep as mock audio (1 second, 440Hz)
-      const sampleRate = 16000;
-      const duration = 1; // seconds
-      const frequency = 440; // Hz (A4 note)
-      const samples = sampleRate * duration;
+      // Generate speech using Azure TTS
+      const result = await this.azureSpeechService.textToSpeech(text);
 
-      const audioData = new Float32Array(samples);
-      for (let i = 0; i < samples; i++) {
-        audioData[i] = Math.sin(2 * Math.PI * frequency * i / sampleRate) * 0.3;
+      if (!result.success || !result.audioData) {
+        return {
+          success: false,
+          error: result.error || 'Failed to generate speech'
+        };
       }
-
-      // Convert to 16-bit PCM
-      const int16Array = new Int16Array(audioData.length);
-      for (let i = 0; i < audioData.length; i++) {
-        int16Array[i] = Math.max(-32768, Math.min(32767, audioData[i] * 32767));
-      }
-      const audioBuffer = Buffer.from(int16Array.buffer);
 
       const elapsedTime = Date.now() - startTime;
-      console.log(`✅ Mock speech generated in ${elapsedTime}ms`);
+      console.log(`✅ Speech generated in ${elapsedTime}ms`);
 
-      // Mock result object
-      const result = {
-        audio: audioBuffer,
-        sampling_rate: sampleRate
+      const audioBuffer = result.audioData;
+
+      // Save audio to organized voice-specific directory
+      const timestamp = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '');
+      const randomId = Math.random().toString(36).substring(7);
+      const fileName = `${voice}_${timestamp}_${randomId}.wav`;
+      const voiceDir = path.join(this.audioDir, 'generated', voice);
+      const filePath = path.join(voiceDir, fileName);
+
+      // Save the audio data (Azure TTS returns WAV format)
+      fs.writeFileSync(filePath, audioBuffer);
+
+      // Calculate estimated duration (approximate)
+      const estimatedDuration = Math.ceil(text.length / 10); // Rough estimate: ~10 chars per second
+
+      // Also save metadata
+      const metadataPath = path.join(voiceDir, fileName.replace('.wav', '.json'));
+      const metadata = {
+        text,
+        voice,
+        azureVoice: azureVoiceName,
+        speed,
+        timestamp: new Date().toISOString(),
+        duration: estimatedDuration,
+        sampleRate: 16000, // Azure default
+        fileName,
+        textLength: text.length
       };
+      fs.writeFileSync(metadataPath, JSON.stringify(metadata, null, 2));
 
-      // Save audio to cache file
-      const fileName = `tts_${Date.now()}_${Math.random().toString(36).substring(7)}.wav`;
-      const filePath = path.join(this.audioDir, fileName);
-
-      // Create WAV header for the PCM data
-      const wavBuffer = this.createWavBuffer(audioBuffer, result.sampling_rate || 16000);
-      fs.writeFileSync(filePath, wavBuffer);
-
-      const audioUrl = `/api/audio/${fileName}`;
+      const audioUrl = `/api/audio/${voice}/${fileName}`;
 
       return {
         success: true,
-        audioBuffer: wavBuffer,
+        audioBuffer: audioBuffer,
         audioUrl,
         metadata: {
           text,
           voice,
-          duration: duration,
-          sampleRate: result.sampling_rate || 16000
+          duration: estimatedDuration,
+          sampleRate: 16000
         }
       };
 
@@ -224,17 +251,44 @@ export class TTSService {
   }
 
   /**
-   * Get cached audio file
+   * Get cached audio file (legacy method for backward compatibility)
    */
   public getCachedAudio(fileName: string): Buffer | null {
     try {
-      const filePath = path.join(this.audioDir, fileName);
+      // First try the old audio_cache directory
+      const legacyPath = path.join(process.cwd(), 'audio_cache', fileName);
+      if (fs.existsSync(legacyPath)) {
+        return fs.readFileSync(legacyPath);
+      }
+
+      // Then try the new structure - search all voice directories
+      const voiceNames = ['laura', 'gary', 'jon', 'lea'];
+      for (const voice of voiceNames) {
+        const filePath = path.join(this.audioDir, 'generated', voice, fileName);
+        if (fs.existsSync(filePath)) {
+          return fs.readFileSync(filePath);
+        }
+      }
+
+      return null;
+    } catch (error) {
+      console.error('Error reading cached audio:', error);
+      return null;
+    }
+  }
+
+  /**
+   * Get voice-specific audio file
+   */
+  public getVoiceAudio(voice: string, fileName: string): Buffer | null {
+    try {
+      const filePath = path.join(this.audioDir, 'generated', voice, fileName);
       if (fs.existsSync(filePath)) {
         return fs.readFileSync(filePath);
       }
       return null;
     } catch (error) {
-      console.error('Error reading cached audio:', error);
+      console.error('Error reading voice audio:', error);
       return null;
     }
   }
@@ -302,7 +356,7 @@ export class TTSService {
    * Check if the service is ready
    */
   public isReady(): boolean {
-    return this.isInitialized && this.ttsModel !== null;
+    return this.isInitialized && this.azureSpeechService !== null;
   }
 
   /**
@@ -315,9 +369,71 @@ export class TTSService {
   } {
     return {
       initialized: this.isInitialized,
-      modelLoaded: this.ttsModel !== null,
+      modelLoaded: this.azureSpeechService !== null,
       availableVoices: this.getAvailableVoices().length
     };
+  }
+
+  /**
+   * Get audio library statistics
+   */
+  public getAudioLibrary(): {
+    totalFiles: number;
+    voiceStats: Record<string, { audioFiles: number; metadataFiles: number; totalSize: number }>;
+    recentFiles: Array<{ voice: string; fileName: string; timestamp: string; textLength: number }>;
+  } {
+    const library = {
+      totalFiles: 0,
+      voiceStats: {} as Record<string, { audioFiles: number; metadataFiles: number; totalSize: number }>,
+      recentFiles: [] as Array<{ voice: string; fileName: string; timestamp: string; textLength: number }>
+    };
+
+    const voiceNames = ['laura', 'gary', 'jon', 'lea'];
+
+    for (const voice of voiceNames) {
+      const voiceDir = path.join(this.audioDir, 'generated', voice);
+
+      if (fs.existsSync(voiceDir)) {
+        const files = fs.readdirSync(voiceDir);
+        const audioFiles = files.filter(f => f.endsWith('.wav'));
+        const metadataFiles = files.filter(f => f.endsWith('.json'));
+
+        let totalSize = 0;
+        for (const file of files) {
+          const stats = fs.statSync(path.join(voiceDir, file));
+          totalSize += stats.size;
+
+          // Add to recent files if it's a metadata file
+          if (file.endsWith('.json')) {
+            try {
+              const metadata = JSON.parse(fs.readFileSync(path.join(voiceDir, file), 'utf8'));
+              library.recentFiles.push({
+                voice,
+                fileName: metadata.fileName,
+                timestamp: metadata.timestamp,
+                textLength: metadata.textLength
+              });
+            } catch (error) {
+              // Ignore invalid metadata files
+            }
+          }
+        }
+
+        library.voiceStats[voice] = {
+          audioFiles: audioFiles.length,
+          metadataFiles: metadataFiles.length,
+          totalSize
+        };
+
+        library.totalFiles += audioFiles.length;
+      }
+    }
+
+    // Sort recent files by timestamp (newest first)
+    library.recentFiles.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    library.recentFiles = library.recentFiles.slice(0, 20); // Keep only last 20
+
+    return library;
   }
 }
 

@@ -3,6 +3,26 @@ import { ttsService, TTSOptions } from '../services/ttsService';
 
 export class TTSController {
   /**
+   * Get TTS audio statistics and library info
+   */
+  public static async getAudioLibrary(req: Request, res: Response): Promise<void> {
+    try {
+      const library = ttsService.getAudioLibrary();
+
+      res.status(200).json({
+        success: true,
+        library
+      });
+
+    } catch (error) {
+      console.error('❌ TTS Library Error:', error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Internal server error'
+      });
+    }
+  }
+  /**
    * Generate speech from text
    */
   public static async generateSpeech(req: Request, res: Response): Promise<void> {
@@ -146,6 +166,57 @@ export class TTSController {
 
     } catch (error) {
       console.error('❌ TTS Cache Error:', error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Internal server error'
+      });
+    }
+  }
+
+  /**
+   * Get voice-specific cached audio file
+   */
+  public static async getVoiceAudio(req: Request, res: Response): Promise<void> {
+    try {
+      const { voice, fileName } = req.params;
+
+      if (!voice || !['laura', 'gary', 'jon', 'lea'].includes(voice)) {
+        res.status(400).json({
+          success: false,
+          error: 'Invalid voice ID. Must be one of: laura, gary, jon, lea'
+        });
+        return;
+      }
+
+      if (!fileName || !fileName.endsWith('.wav')) {
+        res.status(400).json({
+          success: false,
+          error: 'Invalid audio file name'
+        });
+        return;
+      }
+
+      const audioBuffer = ttsService.getVoiceAudio(voice, fileName);
+
+      if (audioBuffer) {
+        res.set({
+          'Content-Type': 'audio/wav',
+          'Content-Length': audioBuffer.length.toString(),
+          'Cache-Control': 'public, max-age=3600', // Cache for 1 hour
+          'X-TTS-Voice': voice,
+          'X-TTS-File': fileName
+        });
+
+        res.status(200).send(audioBuffer);
+      } else {
+        res.status(404).json({
+          success: false,
+          error: 'Audio file not found'
+        });
+      }
+
+    } catch (error) {
+      console.error('❌ TTS Voice Audio Error:', error);
       res.status(500).json({
         success: false,
         error: error instanceof Error ? error.message : 'Internal server error'

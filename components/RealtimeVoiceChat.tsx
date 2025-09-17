@@ -15,6 +15,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { realtimeVoiceService, ConversationCallbacks } from '../services/realtimeVoiceService';
 import { useTheme } from '../contexts/ThemeContext';
 import { LinearGradient } from 'expo-linear-gradient';
+import { BackendTTSService, TTSVoice } from '../services/backendTTSService';
 
 interface RealtimeVoiceChatProps {
   sessionId?: string;
@@ -59,7 +60,7 @@ export function RealtimeVoiceChat({
   const [statusMessage, setStatusMessage] = useState('Initializing...');
   const [processingMessage, setProcessingMessage] = useState('');
   const [showVoiceSelector, setShowVoiceSelector] = useState(false);
-  const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [availableVoices, setAvailableVoices] = useState<TTSVoice[]>([]);
   const [selectedVoice, setSelectedVoice] = useState<string | null>(null);
 
   const listeningAnimation = useRef(new Animated.Value(0)).current;
@@ -433,12 +434,25 @@ export function RealtimeVoiceChat({
         setIsSupported(supported);
         setHasPermission(permission);
 
-        // Load available voices
-        if (supported && Platform.OS === 'web') {
-          const voices = realtimeVoiceService.getAvailableVoices();
-          setAvailableVoices(voices);
-          const currentVoice = realtimeVoiceService.getCurrentVoice();
-          setSelectedVoice(currentVoice);
+        // Load available Parler-TTS voices
+        if (supported) {
+          try {
+            const voices = await BackendTTSService.getAvailableVoices();
+            setAvailableVoices(voices);
+            if (voices.length > 0) {
+              setSelectedVoice(voices[0].id); // Default to first available voice
+            }
+          } catch (error) {
+            console.error('❌ Error loading TTS voices:', error);
+            // Fallback to default voices if backend is unavailable
+            setAvailableVoices([
+              { id: 'laura', name: 'Laura', description: 'Young woman with expressive voice', language: 'en-US' },
+              { id: 'gary', name: 'Gary', description: 'Man with deep voice', language: 'en-US' },
+              { id: 'jon', name: 'Jon', description: 'Man with moderate voice', language: 'en-US' },
+              { id: 'lea', name: 'Lea', description: 'Young woman with high-pitched voice', language: 'en-US' }
+            ]);
+            setSelectedVoice('laura');
+          }
         }
 
         if (!supported) {

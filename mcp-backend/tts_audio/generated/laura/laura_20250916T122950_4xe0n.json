@@ -1,0 +1,11 @@
+{
+  "text": "Hello, this is a test of Azure TTS with Laura voice",
+  "voice": "laura",
+  "azureVoice": "en-US-JennyMultilingualNeural",
+  "speed": 1,
+  "timestamp": "2025-09-16T12:29:50.810Z",
+  "duration": 6,
+  "sampleRate": 16000,
+  "fileName": "laura_20250916T122950_4xe0n.wav",
+  "textLength": 51
+}

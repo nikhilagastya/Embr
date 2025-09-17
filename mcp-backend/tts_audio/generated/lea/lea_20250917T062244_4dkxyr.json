@@ -1,0 +1,11 @@
+{
+  "text": "Hello, this is Lea with a high-pitched voice",
+  "voice": "lea",
+  "azureVoice": "en-US-AriaNeural",
+  "speed": 1,
+  "timestamp": "2025-09-17T06:22:44.777Z",
+  "duration": 5,
+  "sampleRate": 16000,
+  "fileName": "lea_20250917T062244_4dkxyr.wav",
+  "textLength": 44
+}

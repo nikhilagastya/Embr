@@ -74,4 +74,11 @@ router.post('/initialize', TTSController.initialize);
  */
 router.post('/cleanup', TTSController.cleanupCache);
 
+/**
+ * @route GET /api/tts/library
+ * @desc Get audio library statistics and info
+ * @access Public
+ */
+router.get('/library', TTSController.getAudioLibrary);
+
 export default router;

@@ -4,8 +4,10 @@ import {
   Text,
   StyleSheet,
   Animated,
+  TouchableOpacity,
 } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import { Audio } from 'expo-av';
 
 interface StreamingMessageProps {
   content: string;
@@ -13,6 +15,8 @@ interface StreamingMessageProps {
   toolName?: string;
   toolStatus?: string;
   onStreamComplete?: () => void;
+  enableTTS?: boolean;
+  selectedVoice?: 'laura' | 'gary' | 'jon' | 'lea';
 }
 
 export const StreamingMessage: React.FC<StreamingMessageProps> = ({
@@ -21,10 +25,17 @@ export const StreamingMessage: React.FC<StreamingMessageProps> = ({
   toolName,
   toolStatus,
   onStreamComplete,
+  enableTTS = true,
+  selectedVoice = 'laura',
 }) => {
   const [displayedText, setDisplayedText] = useState('');
   const [showCursor, setShowCursor] = useState(true);
   const cursorOpacity = useRef(new Animated.Value(1)).current;
+
+  // Backend TTS functionality
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [hasSpokenAutomatic, setHasSpokenAutomatic] = useState(false);
+  const [currentSound, setCurrentSound] = useState<Audio.Sound | null>(null);
 
   // Typing effect
   useEffect(() => {
@@ -44,6 +55,10 @@ export const StreamingMessage: React.FC<StreamingMessageProps> = ({
           clearInterval(typingInterval);
           setShowCursor(false);
           onStreamComplete?.();
+          // Trigger auto TTS after streaming completes
+          if (enableTTS && !hasSpokenAutomatic && content.trim()) {
+            handleAutoTTS();
+          }
         }
       }, 30); // 30ms per character for smooth typing
 
@@ -77,6 +92,116 @@ export const StreamingMessage: React.FC<StreamingMessageProps> = ({
       return () => cursorAnimation.stop();
     }
   }, [showCursor, isStreaming, cursorOpacity]);
+
+  // Pure backend TTS handlers
+  const handleAutoTTS = async () => {
+    if (hasSpokenAutomatic || !content.trim()) return;
+
+    try {
+      setHasSpokenAutomatic(true);
+      console.log('🎙️ Auto-playing TTS with voice:', selectedVoice);
+
+      // Call backend TTS API directly
+      const response = await fetch(`${process.env.EXPO_PUBLIC_MCP_BASE_URL}/tts/generate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          text: content,
+          voice: selectedVoice,
+          speed: 1.0
+        })
+      });
+
+      const result = await response.json();
+
+      if (result.success && result.audioUrl) {
+        console.log('✅ TTS generated, loading audio from:', result.audioUrl);
+
+        // Load and play the audio from backend
+        const { sound } = await Audio.Sound.createAsync(
+          { uri: `${process.env.EXPO_PUBLIC_MCP_BASE_URL?.replace('/api', '')}${result.audioUrl}` },
+          { shouldPlay: true }
+        );
+
+        setCurrentSound(sound);
+        setIsSpeaking(true);
+
+        // Set up sound completion listener
+        sound.setOnPlaybackStatusUpdate((status) => {
+          if (!status.isLoaded) return;
+          if (status.didJustFinish) {
+            setIsSpeaking(false);
+            setCurrentSound(null);
+            sound.unloadAsync();
+          }
+        });
+      } else {
+        console.error('❌ TTS generation failed:', result.error);
+      }
+    } catch (error) {
+      console.error('❌ Auto TTS failed:', error);
+      setIsSpeaking(false);
+    }
+  };
+
+  const handleTTSToggle = async () => {
+    try {
+      if (isSpeaking && currentSound) {
+        console.log('⏹️ Stopping TTS audio');
+        await currentSound.stopAsync();
+        await currentSound.unloadAsync();
+        setIsSpeaking(false);
+        setCurrentSound(null);
+      } else {
+        console.log('🎙️ Playing TTS with voice:', selectedVoice);
+
+        // Call backend TTS API directly
+        const response = await fetch(`${process.env.EXPO_PUBLIC_MCP_BASE_URL}/tts/generate`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            text: content,
+            voice: selectedVoice,
+            speed: 1.0
+          })
+        });
+
+        const result = await response.json();
+
+        if (result.success && result.audioUrl) {
+          console.log('✅ TTS generated, loading audio from:', result.audioUrl);
+
+          // Load and play the audio from backend
+          const { sound } = await Audio.Sound.createAsync(
+            { uri: `${process.env.EXPO_PUBLIC_MCP_BASE_URL?.replace('/api', '')}${result.audioUrl}` },
+            { shouldPlay: true }
+          );
+
+          setCurrentSound(sound);
+          setIsSpeaking(true);
+
+          // Set up sound completion listener
+          sound.setOnPlaybackStatusUpdate((status) => {
+            if (!status.isLoaded) return;
+            if (status.didJustFinish) {
+              setIsSpeaking(false);
+              setCurrentSound(null);
+              sound.unloadAsync();
+            }
+          });
+        } else {
+          console.error('❌ TTS generation failed:', result.error);
+        }
+      }
+    } catch (error) {
+      console.error('❌ TTS toggle failed:', error);
+      setIsSpeaking(false);
+    }
+  };
 
   const getToolIcon = (tool?: string, status?: string) => {
     if (status === 'executing' || status === 'analyzing') {
@@ -124,6 +249,23 @@ export const StreamingMessage: React.FC<StreamingMessageProps> = ({
                 </Animated.Text>
               )}
             </Text>
+          </View>
+        )}
+
+        {/* TTS Controls */}
+        {enableTTS && displayedText && !isStreaming && (
+          <View style={styles.ttsContainer}>
+            <TouchableOpacity
+              style={[styles.ttsButton, isSpeaking && styles.ttsButtonActive]}
+              onPress={handleTTSToggle}
+              accessibilityLabel={isSpeaking ? "Stop audio" : "Play audio"}
+            >
+              <Ionicons
+                name={isSpeaking ? "stop" : "play"}
+                size={16}
+                color={isSpeaking ? "#fff" : "#4285F4"}
+              />
+            </TouchableOpacity>
           </View>
         )}
       </View>
@@ -177,5 +319,28 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#4285F4',
     fontWeight: 'bold',
+  },
+  ttsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f3f4',
+  },
+  ttsButton: {
+    backgroundColor: 'rgba(66, 133, 244, 0.1)',
+    borderRadius: 16,
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(66, 133, 244, 0.2)',
+  },
+  ttsButtonActive: {
+    backgroundColor: '#4285F4',
+    borderColor: '#4285F4',
   },
 });

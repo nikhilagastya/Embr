@@ -1,0 +1,11 @@
+{
+  "text": "Hello, I am Jon with a moderate voice",
+  "voice": "jon",
+  "azureVoice": "en-US-RyanMultilingualNeural",
+  "speed": 1,
+  "timestamp": "2025-09-16T12:45:07.834Z",
+  "duration": 4,
+  "sampleRate": 16000,
+  "fileName": "jon_20250916T124507_og2gmc.wav",
+  "textLength": 37
+}
