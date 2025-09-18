@@ -284,10 +284,11 @@ export class GoogleWorkspaceService {
     );
   }
 
-  // Unified sync method
+  // Enhanced unified sync method with comprehensive data
   static async syncAllData(integrationId: string): Promise<{
     success: boolean;
     results: {
+      profile?: GoogleApiResponse;
       emails?: GoogleApiResponse;
       driveFiles?: GoogleApiResponse;
       calendarEvents?: GoogleApiResponse;
@@ -296,9 +297,13 @@ export class GoogleWorkspaceService {
     error?: string;
   }> {
     try {
-      console.log('🔄 Starting Google Workspace sync for integration:', integrationId);
+      console.log('🔄 Starting comprehensive Google Workspace sync for integration:', integrationId);
 
       const results: any = {};
+
+      // Get user profile
+      console.log('👤 Syncing user profile...');
+      results.profile = await this.getUserProfile(integrationId);
 
       // Sync emails
       console.log('📧 Syncing emails...');
@@ -329,7 +334,7 @@ export class GoogleWorkspaceService {
         last_sync_at: new Date().toISOString()
       });
 
-      console.log('✅ Google Workspace sync completed');
+      console.log('✅ Comprehensive Google Workspace sync completed');
 
       return {
         success: true,
@@ -341,6 +346,84 @@ export class GoogleWorkspaceService {
       return {
         success: false,
         results: {},
+        error: error instanceof Error ? error.message : 'Unknown sync error'
+      };
+    }
+  }
+
+  // Sync data from ALL connected Google accounts for a user
+  static async syncAllUserGoogleAccounts(userId: string): Promise<{
+    success: boolean;
+    accountResults: Record<string, any>;
+    error?: string;
+  }> {
+    try {
+      console.log('🔄 Starting sync for ALL Google accounts for user:', userId);
+
+      // Get all Google integrations for this user
+      const { data: integrations, error } = await supabase
+        .from('user_integrations')
+        .select(`
+          *,
+          integration_providers!inner(name)
+        `)
+        .eq('user_id', userId)
+        .eq('integration_providers.name', 'google')
+        .eq('is_active', true);
+
+      if (error) {
+        throw new Error(`Failed to get user integrations: ${error.message}`);
+      }
+
+      if (!integrations || integrations.length === 0) {
+        return {
+          success: true,
+          accountResults: {},
+          error: 'No Google accounts connected'
+        };
+      }
+
+      console.log(`📊 Found ${integrations.length} connected Google accounts`);
+
+      const accountResults: Record<string, any> = {};
+
+      // Sync each account in parallel
+      const syncPromises = integrations.map(async (integration) => {
+        try {
+          console.log(`🔄 Syncing account: ${integration.account_email}`);
+          const result = await this.syncAllData(integration.id);
+          accountResults[integration.account_email] = {
+            integration_id: integration.id,
+            account_name: integration.account_name,
+            sync_result: result
+          };
+        } catch (error) {
+          console.error(`❌ Failed to sync ${integration.account_email}:`, error);
+          accountResults[integration.account_email] = {
+            integration_id: integration.id,
+            account_name: integration.account_name,
+            sync_result: {
+              success: false,
+              error: error instanceof Error ? error.message : 'Unknown error'
+            }
+          };
+        }
+      });
+
+      await Promise.all(syncPromises);
+
+      console.log('✅ Multi-account sync completed');
+
+      return {
+        success: true,
+        accountResults
+      };
+
+    } catch (error) {
+      console.error('❌ Multi-account sync error:', error);
+      return {
+        success: false,
+        accountResults: {},
         error: error instanceof Error ? error.message : 'Unknown sync error'
       };
     }

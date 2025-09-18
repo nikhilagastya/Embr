@@ -29,10 +29,10 @@ export class DirectGoogleAuth {
     'https://www.googleapis.com/auth/userinfo.email',
     'https://www.googleapis.com/auth/userinfo.profile',
     'https://www.googleapis.com/auth/gmail.readonly',
-    'https://www.googleapis.com/auth/drive.readonly',
-    'https://www.googleapis.com/auth/calendar.readonly',
+    'https://www.googleapis.com/auth/drive',
+    'https://www.googleapis.com/auth/calendar',
   ];
-
+  
   /**
    * Direct Google OAuth for integration purposes - completely separate from Supabase auth
    */

@@ -16,6 +16,7 @@ import { IntegrationProvider, UserIntegration } from '../../types/database';
 import { MaterialIcons } from '@expo/vector-icons';
 import { ProviderCard } from '../../components/integrations/ProviderCard';
 import { ConnectedIntegrationCard } from '../../components/integrations/ConnectedIntegrationCard';
+import UnifiedDataViewer from '../../components/integrations/UnifiedDataViewer';
 
 export default function IntegrationsScreen() {
   const { user } = useAuth();
@@ -26,6 +27,7 @@ export default function IntegrationsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<'available' | 'connected'>('connected');
+  const [showUnifiedViewer, setShowUnifiedViewer] = useState(false);
 
   useEffect(() => {
     if (user) {
@@ -218,9 +220,21 @@ export default function IntegrationsScreen() {
               </View>
             ) : (
               <>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>
-                  Connected Accounts
-                </Text>
+                <View style={styles.sectionHeader}>
+                  <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                    Connected Accounts
+                  </Text>
+                  {userIntegrations.some(integration => integration.integration_providers?.name === 'google') && (
+                    <TouchableOpacity
+                      style={[styles.unifiedViewButton, { backgroundColor: colors.primary }]}
+                      onPress={() => setShowUnifiedViewer(true)}
+                    >
+                      <MaterialIcons name="dashboard" size={20} color="white" />
+                      <Text style={styles.unifiedViewButtonText}>🌐 Unified View</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
                 {userIntegrations.map((integration) => (
                   <ConnectedIntegrationCard
                     key={integration.id}
@@ -265,6 +279,13 @@ export default function IntegrationsScreen() {
           </View>
         )}
       </ScrollView>
+
+      {/* Unified Data Viewer Modal */}
+      <UnifiedDataViewer
+        userId={user?.id || ''}
+        visible={showUnifiedViewer}
+        onClose={() => setShowUnifiedViewer(false)}
+      />
     </View>
   );
 }
@@ -320,10 +341,30 @@ const styles = StyleSheet.create({
   section: {
     padding: 20,
   },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
   sectionTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    marginBottom: 8,
+    flex: 1,
+  },
+  unifiedViewButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 20,
+    marginLeft: 12,
+  },
+  unifiedViewButtonText: {
+    color: 'white',
+    fontSize: 14,
+    fontWeight: '600',
+    marginLeft: 6,
   },
   sectionSubtitle: {
     fontSize: 16,
