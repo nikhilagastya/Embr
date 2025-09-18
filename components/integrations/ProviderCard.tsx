@@ -64,7 +64,10 @@ export function ProviderCard({ provider, onConnect }: ProviderCardProps) {
 
         <TouchableOpacity
           style={[styles.connectButton, { backgroundColor: colors.primary }]}
-          onPress={onConnect}
+          onPress={() => {
+            console.log('🔗 Connect button pressed for provider:', provider.name);
+            onConnect();
+          }}
         >
           <MaterialIcons name="add" size={20} color="white" />
           <Text style={styles.connectButtonText}>Connect</Text>

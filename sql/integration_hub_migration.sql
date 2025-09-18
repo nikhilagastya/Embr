@@ -78,7 +78,7 @@ CREATE TABLE public.integrated_data (
 INSERT INTO public.integration_providers (name, display_name, description, auth_type, auth_config, scopes) VALUES
 ('google', 'Google Workspace', 'Access Gmail, Google Drive, Calendar, and other Google services', 'oauth2',
  '{"client_id": "", "client_secret": "", "auth_url": "https://accounts.google.com/o/oauth2/v2/auth", "token_url": "https://oauth2.googleapis.com/token"}',
- ARRAY['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/drive.readonly', 'https://www.googleapis.com/auth/calendar.readonly']),
+ ARRAY['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/userinfo.profile']),
 
 ('microsoft', 'Microsoft 365', 'Access Outlook, OneDrive, and Microsoft Office services', 'oauth2',
  '{"client_id": "", "client_secret": "", "auth_url": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "token_url": "https://login.microsoftonline.com/common/oauth2/v2.0/token"}',

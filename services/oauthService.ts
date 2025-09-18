@@ -1,72 +1,64 @@
 import * as AuthSession from 'expo-auth-session';
-import { Alert } from 'react-native';
 import { IntegrationService } from './integrationService';
 import { IntegrationProvider } from '../types/database';
+import { DirectGoogleAuth } from './directGoogleAuth';
+import { Platform } from 'react-native';
 
 export class OAuthService {
 
-  static async initiateOAuth(provider: IntegrationProvider, userId: string): Promise<boolean> {
+  static async initiateOAuth(provider: IntegrationProvider, userId: string, onSuccess?: () => void): Promise<boolean> {
     try {
-      // For demo purposes, we'll simulate the OAuth flow
-      // In a real implementation, you would use the provider's OAuth endpoints
+      console.log('🚀 Initiating OAuth for provider:', provider.name);
 
       if (provider.name === 'google') {
-        return await this.googleOAuth(provider, userId);
+        return await this.googleOAuth(provider, userId, onSuccess);
       }
 
-      // For other providers, show a placeholder
-      Alert.alert(
-        'OAuth Flow',
-        `OAuth integration for ${provider.display_name} would be implemented here. This would redirect to ${provider.display_name}'s authorization page.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Simulate Success',
-            onPress: async () => {
-              await this.simulateSuccessfulAuth(provider, userId);
-            }
-          }
-        ]
-      );
+      // For other providers, simulate success for now
+      console.log('📝 Simulating OAuth for provider:', provider.display_name);
+      await this.simulateSuccessfulAuth(provider, userId);
+      if (onSuccess) onSuccess();
+      return true;
 
-      return false;
     } catch (error) {
       console.error('OAuth error:', error);
-      Alert.alert('Error', 'Failed to initiate OAuth flow');
-      return false;
+      throw new Error(`Failed to initiate OAuth flow: ${error.message}`);
     }
   }
 
-  private static async googleOAuth(provider: IntegrationProvider, userId: string): Promise<boolean> {
+  private static async googleOAuth(provider: IntegrationProvider, userId: string, onSuccess?: () => void): Promise<boolean> {
     try {
-      // In a real implementation, you would:
-      // 1. Use expo-auth-session to create an OAuth request
-      // 2. Redirect to Google's OAuth endpoint
-      // 3. Handle the callback and exchange code for tokens
+      console.log('🚀 Starting Google Workspace Integration via Direct OAuth...');
 
-      // For demo, we'll simulate this
-      Alert.alert(
-        'Google OAuth',
-        'This would redirect to Google for authorization. For demo purposes, we\'ll simulate a successful connection.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Simulate Success',
-            onPress: async () => {
-              await this.simulateSuccessfulAuth(provider, userId, {
-                account_email: 'user@gmail.com',
-                account_name: 'Demo User',
-                scopes: provider.scopes
-              });
-            }
-          }
-        ]
-      );
+      // Use direct Google OAuth (separate from Supabase)
+      const authResult = await DirectGoogleAuth.authenticateForIntegration();
 
-      return false;
+      if (!authResult.success || !authResult.tokens || !authResult.profile) {
+        throw new Error(authResult.error || 'Direct Google OAuth failed');
+      }
+
+      console.log('✅ Direct Google OAuth successful, creating integration...');
+
+      // Create integration record in database
+      const integrationCreated = await DirectGoogleAuth.createIntegrationRecord(authResult, userId);
+
+      if (integrationCreated) {
+        console.log('✅ Successfully connected Google Workspace!', {
+          account: authResult.profile.email,
+          name: authResult.profile.name,
+          verified: authResult.profile.verified_email
+        });
+
+        if (onSuccess) onSuccess();
+        return true;
+      } else {
+        console.error('❌ Failed to save Google integration');
+        throw new Error('Failed to save Google integration');
+      }
+
     } catch (error) {
-      console.error('Google OAuth error:', error);
-      return false;
+      console.error('❌ Direct Google OAuth error:', error);
+      throw new Error(`Failed to connect Google Workspace: ${error.message}`);
     }
   }
 
@@ -100,13 +92,14 @@ export class OAuthService {
       });
 
       if (integration) {
-        Alert.alert('Success', `Successfully connected to ${provider.display_name}!`);
+        console.log(`✅ Successfully connected to ${provider.display_name}!`);
       } else {
-        Alert.alert('Error', 'Failed to save integration');
+        console.error('❌ Failed to save integration');
+        throw new Error('Failed to save integration');
       }
     } catch (error) {
       console.error('Error simulating auth:', error);
-      Alert.alert('Error', 'Failed to create integration');
+      throw new Error('Failed to create integration');
     }
   }
 

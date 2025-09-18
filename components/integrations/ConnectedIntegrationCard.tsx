@@ -10,6 +10,7 @@ import {
 import { useTheme } from '../../contexts/ThemeContext';
 import { UserIntegration } from '../../types/database';
 import { MaterialIcons } from '@expo/vector-icons';
+import { IntegratedDataViewer } from './IntegratedDataViewer';
 
 interface ConnectedIntegrationCardProps {
   integration: UserIntegration & {
@@ -44,6 +45,7 @@ export function ConnectedIntegrationCard({
 }: ConnectedIntegrationCardProps) {
   const { colors } = useTheme();
   const [syncing, setSyncing] = useState(false);
+  const [showDataViewer, setShowDataViewer] = useState(false);
 
   const provider = integration.integration_providers;
   const isExpired = integration.token_expires_at &&
@@ -187,9 +189,7 @@ export function ConnectedIntegrationCard({
 
         <TouchableOpacity
           style={[styles.actionButton, styles.viewButton, { borderColor: colors.border }]}
-          onPress={() => {
-            Alert.alert('View Data', 'This would show synced data from this integration');
-          }}
+          onPress={() => setShowDataViewer(true)}
         >
           <MaterialIcons name="visibility" size={16} color={colors.textSecondary} />
           <Text style={[styles.viewButtonText, { color: colors.textSecondary }]}>
@@ -197,6 +197,13 @@ export function ConnectedIntegrationCard({
           </Text>
         </TouchableOpacity>
       </View>
+
+      {/* Data Viewer Modal */}
+      <IntegratedDataViewer
+        integration={integration}
+        visible={showDataViewer}
+        onClose={() => setShowDataViewer(false)}
+      />
     </View>
   );
 }

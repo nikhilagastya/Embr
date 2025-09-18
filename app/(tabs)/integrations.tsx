@@ -7,7 +7,6 @@ import {
   RefreshControl,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -37,16 +36,21 @@ export default function IntegrationsScreen() {
   const loadData = async () => {
     try {
       setLoading(true);
+      console.log('📊 Loading integration data...');
+
       const [providers, integrations] = await Promise.all([
         IntegrationService.getAvailableProviders(),
         IntegrationService.getUserIntegrations(user?.id || '')
       ]);
 
+      console.log('📋 Available providers:', providers.length);
+      console.log('🔗 User integrations:', integrations.length);
+      console.log('📝 Providers:', providers.map(p => p.name));
+
       setAvailableProviders(providers);
       setUserIntegrations(integrations);
     } catch (error) {
       console.error('Error loading integration data:', error);
-      Alert.alert('Error', 'Failed to load integration data');
     } finally {
       setLoading(false);
     }
@@ -61,55 +65,60 @@ export default function IntegrationsScreen() {
   const handleConnectProvider = async (provider: IntegrationProvider) => {
     try {
       if (!user?.id) {
-        Alert.alert('Error', 'User not authenticated');
+        console.error('❌ User not authenticated');
         return;
       }
 
-      const success = await OAuthService.initiateOAuth(provider, user.id);
-      if (success) {
+      console.log('🔗 Connecting to provider:', provider.display_name);
+
+      // Pass a success callback to refresh the data
+      const success = await OAuthService.initiateOAuth(provider, user.id, async () => {
+        console.log('✅ OAuth success callback - reloading data');
         await loadData();
+      });
+
+      if (success) {
+        console.log('✅ Provider connection successful');
+        await loadData(); // Reload data to show new connection
       }
     } catch (error) {
-      console.error('Error connecting provider:', error);
-      Alert.alert('Error', 'Failed to connect to ' + provider.display_name);
+      console.error('❌ Error connecting provider:', error);
+      // For web compatibility, just log the error - you could show a toast notification instead
+      console.error(`Failed to connect to ${provider.display_name}: ${error.message}`);
     }
   };
 
   const handleDisconnectIntegration = async (integration: UserIntegration) => {
-    Alert.alert(
-      'Disconnect Integration',
-      `Are you sure you want to disconnect from ${integration.account_email || 'this account'}?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Disconnect',
-          style: 'destructive',
-          onPress: async () => {
-            const success = await IntegrationService.deleteUserIntegration(integration.id);
-            if (success) {
-              Alert.alert('Success', 'Integration disconnected');
-              loadData();
-            } else {
-              Alert.alert('Error', 'Failed to disconnect integration');
-            }
-          }
+    // For web compatibility, use window.confirm instead of Alert.alert
+    const shouldDisconnect = confirm(`Are you sure you want to disconnect from ${integration.account_email || 'this account'}?`);
+
+    if (shouldDisconnect) {
+      try {
+        const success = await IntegrationService.deleteUserIntegration(integration.id);
+        if (success) {
+          console.log('✅ Integration disconnected successfully');
+          await loadData();
+        } else {
+          console.error('❌ Failed to disconnect integration');
         }
-      ]
-    );
+      } catch (error) {
+        console.error('❌ Error disconnecting integration:', error);
+      }
+    }
   };
 
   const handleSyncIntegration = async (integration: UserIntegration) => {
     try {
+      console.log('🔄 Starting data sync for integration:', integration.account_email);
       const success = await IntegrationService.syncIntegrationData(integration.id, 'all');
       if (success) {
-        Alert.alert('Success', 'Data sync initiated');
-        loadData();
+        console.log('✅ Data sync completed successfully');
+        await loadData();
       } else {
-        Alert.alert('Error', 'Failed to sync data');
+        console.error('❌ Failed to sync data');
       }
     } catch (error) {
-      console.error('Error syncing integration:', error);
-      Alert.alert('Error', 'Failed to sync data');
+      console.error('❌ Error syncing integration:', error);
     }
   };
 
@@ -231,13 +240,28 @@ export default function IntegrationsScreen() {
             <Text style={[styles.sectionSubtitle, { color: colors.textSecondary }]}>
               Connect to your favorite services and start syncing data
             </Text>
-            {unconnectedProviders.map((provider) => (
-              <ProviderCard
-                key={provider.id}
-                provider={provider}
-                onConnect={() => handleConnectProvider(provider)}
-              />
-            ))}
+            {unconnectedProviders.length === 0 ? (
+              <View style={styles.emptyState}>
+                <MaterialIcons name="cloud-off" size={64} color={colors.textSecondary} />
+                <Text style={[styles.emptyStateTitle, { color: colors.text }]}>
+                  No Available Providers
+                </Text>
+                <Text style={[styles.emptyStateSubtitle, { color: colors.textSecondary }]}>
+                  Run the database migration to add integration providers
+                </Text>
+              </View>
+            ) : (
+              unconnectedProviders.map((provider) => (
+                <ProviderCard
+                  key={provider.id}
+                  provider={provider}
+                  onConnect={() => {
+                    console.log('🎯 ProviderCard onConnect triggered for:', provider.name);
+                    handleConnectProvider(provider);
+                  }}
+                />
+              ))
+            )}
           </View>
         )}
       </ScrollView>

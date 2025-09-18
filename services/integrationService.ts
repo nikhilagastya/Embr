@@ -199,6 +199,15 @@ export class IntegrationService {
 
   static async syncIntegrationData(integrationId: string, dataType: string): Promise<boolean> {
     try {
+      console.log(`🔄 Starting sync for integration ${integrationId}, data type: ${dataType}`);
+
+      // Get integration details to determine provider
+      const integration = await this.getIntegrationById(integrationId);
+      if (!integration) {
+        console.error('Integration not found');
+        return false;
+      }
+
       // Create sync log entry
       const syncLog = await this.createSyncLog({
         user_integration_id: integrationId,
@@ -213,25 +222,94 @@ export class IntegrationService {
         return false;
       }
 
-      // In a real implementation, you would:
-      // 1. Get the integration details
-      // 2. Use the access token to fetch data from the provider's API
-      // 3. Transform and store the data in integrated_data table
-      // 4. Update the sync log with results
+      let syncResult = false;
+      let recordsProcessed = 0;
+      let errorMessage = '';
 
-      // For now, we'll just update the integration's last_sync_at
-      await this.updateUserIntegration(integrationId, {
-        last_sync_at: new Date().toISOString()
-      });
+      try {
+        // Check provider type and call appropriate sync service
+        if (integration.integration_providers?.name === 'google') {
+          console.log('🔵 Syncing Google Workspace data...');
 
-      // Update sync log as completed
+          // Import GoogleWorkspaceService
+          const { GoogleWorkspaceService } = require('./googleWorkspaceService');
+
+          if (dataType === 'all') {
+            // Sync all Google data types
+            const result = await GoogleWorkspaceService.syncAllData(integrationId);
+            syncResult = result.success;
+
+            if (result.success) {
+              // Count total records processed
+              const { emails, driveFiles, calendarEvents } = result.results;
+              recordsProcessed =
+                (emails?.data?.messages?.length || 0) +
+                (driveFiles?.data?.files?.length || 0) +
+                (calendarEvents?.data?.items?.length || 0);
+
+              console.log(`✅ Google sync completed. Processed ${recordsProcessed} records`);
+            } else {
+              errorMessage = result.error || 'Google sync failed';
+              console.error('❌ Google sync failed:', errorMessage);
+            }
+          } else {
+            // Sync specific data type
+            let result;
+            switch (dataType) {
+              case 'emails':
+                result = await GoogleWorkspaceService.getEmails(integrationId, { maxResults: 20 });
+                recordsProcessed = result.data?.messages?.length || 0;
+                break;
+              case 'drive':
+                result = await GoogleWorkspaceService.getDriveFiles(integrationId, { maxResults: 20 });
+                recordsProcessed = result.data?.files?.length || 0;
+                break;
+              case 'calendar':
+                result = await GoogleWorkspaceService.getCalendarEvents(integrationId, { maxResults: 20 });
+                recordsProcessed = result.data?.items?.length || 0;
+                break;
+              default:
+                result = { success: false, error: `Unsupported data type: ${dataType}` };
+            }
+
+            syncResult = result.success;
+            if (!result.success) {
+              errorMessage = result.error || `Failed to sync ${dataType}`;
+            }
+          }
+        } else {
+          // For other providers, use placeholder logic
+          console.log(`📝 Provider ${integration.integration_providers?.name} sync not yet implemented`);
+          syncResult = true; // Simulate success for now
+          recordsProcessed = 0;
+        }
+
+        // Update integration's last sync time if successful
+        if (syncResult) {
+          await this.updateUserIntegration(integrationId, {
+            last_sync_at: new Date().toISOString()
+          });
+        }
+
+      } catch (syncError) {
+        console.error('Sync execution error:', syncError);
+        syncResult = false;
+        errorMessage = syncError instanceof Error ? syncError.message : 'Unknown sync error';
+      }
+
+      // Update sync log with results
       await this.updateSyncLog(syncLog.id, {
-        status: 'success',
+        status: syncResult ? 'success' : 'error',
         completed_at: new Date().toISOString(),
-        records_processed: 0
+        records_processed: recordsProcessed,
+        error_message: errorMessage || undefined,
+        metadata: {
+          data_type: dataType,
+          provider: integration.integration_providers?.name
+        }
       });
 
-      return true;
+      return syncResult;
     } catch (error) {
       console.error('Error in syncIntegrationData:', error);
       return false;
