@@ -144,6 +144,16 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="integrations"
+        options={{
+          title: 'Integrations',
+          headerTitle: '🔗 Integrations',
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons name="link" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
