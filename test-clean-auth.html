@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>🧪 Clean Google Auth Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; background: #f5f5f5; }
+        .container { max-width: 600px; margin: 0 auto; background: white; padding: 30px; border-radius: 10px; }
+        .button { background: #4285F4; color: white; padding: 15px 30px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; margin: 10px 0; }
+        .url-box { background: #f8f9fa; padding: 15px; border-radius: 5px; font-family: monospace; word-break: break-all; margin: 10px 0; }
+        .success { color: #28a745; }
+        .error { color: #dc3545; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🧪 Clean Google Auth Test</h1>
+
+        <h3>✅ Setup Required:</h3>
+        <p><strong>Google Cloud Console Redirect URI:</strong></p>
+        <div class="url-box">http://localhost:8081/auth/google-integration-callback</div>
+
+        <h3>🔧 Scopes Used (Limited):</h3>
+        <ul>
+            <li>https://www.googleapis.com/auth/userinfo.email</li>
+            <li>https://www.googleapis.com/auth/userinfo.profile</li>
+            <li>https://www.googleapis.com/auth/gmail.readonly</li>
+            <li>https://www.googleapis.com/auth/drive.readonly</li>
+            <li>https://www.googleapis.com/auth/calendar.readonly</li>
+        </ul>
+
+        <button class="button" onclick="testCleanAuth()">🚀 Test Clean OAuth URL</button>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        function testCleanAuth() {
+            const CLIENT_ID = "277683829604-lr21bqtsatm0eicaephloms8udij401v.apps.googleusercontent.com";
+            const REDIRECT_URI = "http://localhost:8081/auth/google-integration-callback";
+            const SCOPES = [
+                'https://www.googleapis.com/auth/userinfo.email',
+                'https://www.googleapis.com/auth/userinfo.profile',
+                'https://www.googleapis.com/auth/gmail.readonly',
+                'https://www.googleapis.com/auth/drive.readonly',
+                'https://www.googleapis.com/auth/calendar.readonly',
+            ];
+
+            const params = new URLSearchParams({
+                client_id: CLIENT_ID,
+                redirect_uri: REDIRECT_URI,
+                response_type: 'code',
+                scope: SCOPES.join(' '),
+                access_type: 'offline',
+                prompt: 'consent',
+                state: 'integration'
+            });
+
+            const oauthUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+
+            document.getElementById('result').innerHTML = `
+                <h4>🔗 Generated Clean OAuth URL:</h4>
+                <div class="url-box">${oauthUrl}</div>
+                <p class="success"><strong>✅ URL Length:</strong> ${oauthUrl.length} characters</p>
+                <p class="success"><strong>✅ Redirect URI:</strong> ${REDIRECT_URI}</p>
+                <p class="success"><strong>✅ Limited Scopes:</strong> ${SCOPES.length} scopes</p>
+                <button class="button" onclick="window.location.href='${oauthUrl}'">🚀 Test OAuth Flow</button>
+            `;
+
+            console.log('🔗 Clean OAuth URL:', oauthUrl);
+            console.log('🔗 Scopes:', SCOPES);
+        }
+    </script>
+</body>
+</html>

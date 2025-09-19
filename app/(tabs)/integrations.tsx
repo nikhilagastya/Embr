@@ -12,11 +12,12 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { IntegrationService } from '../../services/integrationService';
 import { OAuthService } from '../../services/oauthService';
+import { HybridGoogleAuth } from '../../services/hybridGoogleAuth';
 import { IntegrationProvider, UserIntegration } from '../../types/database';
 import { MaterialIcons } from '@expo/vector-icons';
 import { ProviderCard } from '../../components/integrations/ProviderCard';
 import { ConnectedIntegrationCard } from '../../components/integrations/ConnectedIntegrationCard';
-import UnifiedDataViewer from '../../components/integrations/UnifiedDataViewer';
+import BackendDataViewer from '../../components/integrations/BackendDataViewer';
 
 export default function IntegrationsScreen() {
   const { user } = useAuth();
@@ -73,15 +74,22 @@ export default function IntegrationsScreen() {
 
       console.log('🔗 Connecting to provider:', provider.display_name);
 
-      // Pass a success callback to refresh the data
-      const success = await OAuthService.initiateOAuth(provider, user.id, async () => {
-        console.log('✅ OAuth success callback - reloading data');
-        await loadData();
-      });
+      // Use HybridGoogleAuth for Google, OAuthService for others
+      if (provider.name === 'google') {
+        console.log('🔄 Using HybridGoogleAuth for Google integration...');
+        await HybridGoogleAuth.startIntegration();
+        // The redirect will happen automatically
+      } else {
+        // Pass a success callback to refresh the data
+        const success = await OAuthService.initiateOAuth(provider, user.id, async () => {
+          console.log('✅ OAuth success callback - reloading data');
+          await loadData();
+        });
 
-      if (success) {
-        console.log('✅ Provider connection successful');
-        await loadData(); // Reload data to show new connection
+        if (success) {
+          console.log('✅ Provider connection successful');
+          await loadData(); // Reload data to show new connection
+        }
       }
     } catch (error) {
       console.error('❌ Error connecting provider:', error);
@@ -280,8 +288,8 @@ export default function IntegrationsScreen() {
         )}
       </ScrollView>
 
-      {/* Unified Data Viewer Modal */}
-      <UnifiedDataViewer
+      {/* Backend Data Viewer Modal */}
+      <BackendDataViewer
         userId={user?.id || ''}
         visible={showUnifiedViewer}
         onClose={() => setShowUnifiedViewer(false)}
