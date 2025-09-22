@@ -128,6 +128,16 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="productivity"
+        options={{
+          title: 'Productivity',
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <MaterialIcons name="schedule" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="index"
         options={{
           href: null, // Hidden tab, still accessible for redirects
