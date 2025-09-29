@@ -1,6 +1,7 @@
 import { google } from 'googleapis';
 import { MCPTool, MCPToolResponse, CalendarEvent } from '../../types';
 import { GoogleAuthService } from '../googleAuth';
+import { SupabaseService } from '../supabase';
 
 export const getTodaysEventsToolDefinition: MCPTool = {
   name: 'getTodaysEvents',
@@ -8,6 +9,14 @@ export const getTodaysEventsToolDefinition: MCPTool = {
   
   async execute(userId: string, params?: any): Promise<MCPToolResponse> {
     try {
+      // Get user integrations to determine source account
+      const userIntegrations = await SupabaseService.listUserIntegrations(userId);
+      const googleIntegration = userIntegrations.find(i =>
+        i.is_active && i.refresh_token && i.provider_id
+      );
+
+      const sourceAccount = googleIntegration?.account_email || 'Primary Google Account';
+
       const auth = await GoogleAuthService.getAuthenticatedClient(userId);
       const calendar = google.calendar({ version: 'v3', auth });
 
@@ -28,7 +37,7 @@ export const getTodaysEventsToolDefinition: MCPTool = {
 
       const events = response.data.items || [];
       
-      const formattedEvents: CalendarEvent[] = events.map(event => ({
+      const formattedEvents: (CalendarEvent & { source?: string })[] = events.map(event => ({
         id: event.id!,
         summary: event.summary || 'No Title',
         description: event.description || undefined,
@@ -48,6 +57,7 @@ export const getTodaysEventsToolDefinition: MCPTool = {
           displayName: attendee.displayName || undefined,
           responseStatus: attendee.responseStatus || undefined,
         })),
+        source: `Google Calendar: ${sourceAccount}`,
       }));
 
       // Generate summary
@@ -74,6 +84,7 @@ export const getTodaysEventsToolDefinition: MCPTool = {
         data: {
           events: formattedEvents,
           summary,
+          sourceAccount,
           date: today.toISOString().split('T')[0],
         },
         timestamp: new Date().toISOString(),

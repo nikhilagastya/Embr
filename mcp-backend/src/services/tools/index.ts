@@ -21,11 +21,15 @@ import {
 } from './googleDriveTools';
 
 // Import new document tools
-import { 
-  processDocumentToolDefinition, 
-  createDocumentToolDefinition, 
-  generateContentWithAIToolDefinition 
+import {
+  processDocumentToolDefinition,
+  createDocumentToolDefinition,
+  generateContentWithAIToolDefinition
 } from './documentTools';
+
+// Import user profile and comprehensive Google tools
+import { getUserProfileToolDefinition } from './getUserProfile';
+import { getAllGoogleDataToolDefinition } from './getAllGoogleData';
 
 // Register all tools
 export function registerAllTools() {
@@ -51,6 +55,10 @@ export function registerAllTools() {
   MCPToolRegistry.registerTool(processDocumentToolDefinition);
   MCPToolRegistry.registerTool(createDocumentToolDefinition);
   MCPToolRegistry.registerTool(generateContentWithAIToolDefinition);
+
+  // User profile and comprehensive Google integration tools
+  MCPToolRegistry.registerTool(getUserProfileToolDefinition);
+  MCPToolRegistry.registerTool(getAllGoogleDataToolDefinition);
 }
 
 // Export tool definitions for potential individual use
@@ -77,4 +85,8 @@ export {
   processDocumentToolDefinition,
   createDocumentToolDefinition,
   generateContentWithAIToolDefinition,
+
+  // User profile and comprehensive Google tools
+  getUserProfileToolDefinition,
+  getAllGoogleDataToolDefinition,
 };

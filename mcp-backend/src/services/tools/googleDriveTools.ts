@@ -1,5 +1,6 @@
 import { MCPTool, MCPToolResponse } from '../../types';
 import { GoogleAuthService } from '../googleAuth';
+import { SupabaseService } from '../supabase';
 import { google } from 'googleapis';
 
 export const searchGoogleDriveToolDefinition: MCPTool = {
@@ -15,6 +16,14 @@ export const searchGoogleDriveToolDefinition: MCPTool = {
         orderBy = "modifiedTime desc",
         includeContent = false 
       } = params || {};
+
+      // Get user integrations to determine source account
+      const userIntegrations = await SupabaseService.listUserIntegrations(userId);
+      const googleIntegration = userIntegrations.find(i =>
+        i.is_active && i.refresh_token && i.provider_id
+      );
+
+      const sourceAccount = googleIntegration?.account_email || 'Primary Google Account';
 
       const auth = await GoogleAuthService.getAuthenticatedClient(userId);
       const drive = google.drive({ version: 'v3', auth });
@@ -71,7 +80,8 @@ export const searchGoogleDriveToolDefinition: MCPTool = {
           modifiedTime: file.modifiedTime,
           webViewLink: file.webViewLink,
           thumbnailLink: file.thumbnailLink,
-          description: file.description
+          description: file.description,
+          source: `Google Drive: ${sourceAccount}`,
         };
 
         // Include content preview for supported formats
@@ -94,6 +104,7 @@ export const searchGoogleDriveToolDefinition: MCPTool = {
           files: results,
           totalCount: results.length,
           query: searchQuery,
+          sourceAccount,
           summary: {
             totalFiles: results.length,
             withContent: results.filter(r => r.content).length,
@@ -126,6 +137,14 @@ export const getGoogleDriveFileToolDefinition: MCPTool = {
         throw new Error('fileId parameter is required');
       }
 
+      // Get user integrations to determine source account
+      const userIntegrations = await SupabaseService.listUserIntegrations(userId);
+      const googleIntegration = userIntegrations.find(i =>
+        i.is_active && i.refresh_token && i.provider_id
+      );
+
+      const sourceAccount = googleIntegration?.account_email || 'Primary Google Account';
+
       const auth = await GoogleAuthService.getAuthenticatedClient(userId);
       const drive = google.drive({ version: 'v3', auth });
 
@@ -145,9 +164,10 @@ export const getGoogleDriveFileToolDefinition: MCPTool = {
         name: file.name,
         content,
         contentType: exportFormat || file.mimeType,
-        wordCount: typeof content === 'string' ? 
+        wordCount: typeof content === 'string' ?
           content.split(/\s+/).filter(w => w.length > 0).length : 0,
-        characterCount: typeof content === 'string' ? content.length : 0
+        characterCount: typeof content === 'string' ? content.length : 0,
+        source: `Google Drive: ${sourceAccount}`,
       };
 
       if (includeMetadata) {
@@ -196,6 +216,14 @@ export const createGoogleDriveFileToolDefinition: MCPTool = {
         throw new Error('name and content parameters are required');
       }
 
+      // Get user integrations to determine source account
+      const userIntegrations = await SupabaseService.listUserIntegrations(userId);
+      const googleIntegration = userIntegrations.find(i =>
+        i.is_active && i.refresh_token && i.provider_id
+      );
+
+      const sourceAccount = googleIntegration?.account_email || 'Primary Google Account';
+
       const auth = await GoogleAuthService.getAuthenticatedClient(userId);
       const drive = google.drive({ version: 'v3', auth });
 
@@ -228,8 +256,10 @@ export const createGoogleDriveFileToolDefinition: MCPTool = {
           mimeType,
           size: response.data.size ? parseInt(response.data.size) : content.length,
           contentLength: content.length,
-          wordCount: typeof content === 'string' ? 
-            content.split(/\s+/).filter(w => w.length > 0).length : 0
+          wordCount: typeof content === 'string' ?
+            content.split(/\s+/).filter(w => w.length > 0).length : 0,
+          source: `Google Drive: ${sourceAccount}`,
+          sourceAccount,
         },
         timestamp: new Date().toISOString(),
       };

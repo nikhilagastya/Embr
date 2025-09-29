@@ -1,6 +1,7 @@
 import { google } from 'googleapis';
 import { MCPTool, MCPToolResponse, EmailMessage } from '../../types';
 import { GoogleAuthService } from '../googleAuth';
+import { SupabaseService } from '../supabase';
 
 interface GetEmailsParams {
   maxResults?: number; // Default: 20, Max: 100
@@ -46,7 +47,15 @@ export const getEmailsToolDefinition: MCPTool = {
       }
       
       console.log(`🔍 Search query: "${searchQuery}", Max results: ${maxResults}, Format: ${format}`);
-      
+
+      // Get user integrations to determine source account
+      const userIntegrations = await SupabaseService.listUserIntegrations(userId);
+      const googleIntegration = userIntegrations.find(i =>
+        i.is_active && i.refresh_token && i.provider_id
+      );
+
+      const sourceAccount = googleIntegration?.account_email || 'Primary Google Account';
+
       const auth = await GoogleAuthService.getAuthenticatedClient(userId);
       const gmail = google.gmail({ version: 'v1', auth });
 
@@ -165,7 +174,7 @@ export const getEmailsToolDefinition: MCPTool = {
                 });
               }
 
-              const emailMessage: EmailMessage = {
+              const emailMessage: EmailMessage & { source?: string } = {
                 id: msg.id!,
                 threadId: msg.threadId!,
                 subject,
@@ -182,6 +191,7 @@ export const getEmailsToolDefinition: MCPTool = {
                 labels: msg.labelIds || [],
                 attachments: attachments.length > 0 ? attachments : undefined,
                 sizeEstimate: msg.sizeEstimate || undefined,
+                source: `Gmail: ${sourceAccount}`,
               };
 
               detailedMessages.push(emailMessage);
@@ -239,6 +249,7 @@ export const getEmailsToolDefinition: MCPTool = {
           actualResults: detailedMessages.length,
           format,
           includeBody,
+          sourceAccount,
           fetchedAt: new Date().toISOString(),
         },
         timestamp: new Date().toISOString(),

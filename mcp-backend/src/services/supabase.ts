@@ -90,7 +90,7 @@ export class SupabaseService {
     console.log('🔍 Retrieving Google tokens from user_integrations for user:', userId);
 
     // Find provider id
-    const { data: provider, error: providerError } = await supabase
+    const { data: provider, error: providerError } = await supabaseAdmin
       .from('integration_providers')
       .select('id, name')
       .eq('name', 'google_workspace')
@@ -100,7 +100,7 @@ export class SupabaseService {
     }
 
     // Fetch the latest active integration for this provider
-    const { data, error } = await supabase
+    const { data, error } = await supabaseAdmin
       .from('user_integrations')
       .select('id, access_token, refresh_token, token_expires_at, scopes, metadata, account_email')
       .eq('user_id', userId)

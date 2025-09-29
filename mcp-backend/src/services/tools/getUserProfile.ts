@@ -1,5 +1,5 @@
 import { MCPTool, MCPToolResponse } from '../../types';
-import { supabase } from '../supabase';
+import { supabase, SupabaseService } from '../supabase';
 
 export const getUserProfileToolDefinition: MCPTool = {
   name: 'getUserProfile',
@@ -33,6 +33,10 @@ export const getUserProfileToolDefinition: MCPTool = {
         // Don't throw error, preferences might not exist yet
       }
 
+      // Fetch user integrations
+      const userIntegrations = await SupabaseService.listUserIntegrations(userId);
+      console.log(`🔗 Found ${userIntegrations.length} integrations for user`);
+
       // Build comprehensive profile
       const userProfile = {
         // Basic Profile Information
@@ -45,13 +49,31 @@ export const getUserProfileToolDefinition: MCPTool = {
           updated_at: profileData?.updated_at || null,
         },
 
-        // Google Integration Status
+        // Google Integration Status (Legacy)
         googleIntegration: {
           connected: !!profileData?.google_refresh_token,
           hasGoogleTokens: !!profileData?.google_refresh_token,
           canAccessCalendar: !!profileData?.google_refresh_token,
           canAccessGmail: !!profileData?.google_refresh_token,
           canAccessDrive: !!profileData?.google_refresh_token,
+        },
+
+        // User Integrations (New system)
+        integrations: {
+          total: userIntegrations.length,
+          active: userIntegrations.filter(i => i.is_active).length,
+          google_accounts: userIntegrations.filter(i =>
+            i.provider_id && i.is_active && i.refresh_token
+          ).map(integration => ({
+            id: integration.id,
+            account_email: integration.account_email,
+            account_name: integration.account_name,
+            external_account_id: integration.external_account_id,
+            scopes: integration.scopes,
+            created_at: integration.created_at,
+            updated_at: integration.updated_at,
+            has_refresh_token: !!integration.refresh_token,
+          })),
         },
 
         // User Preferences (if available)
@@ -92,7 +114,8 @@ export const getUserProfileToolDefinition: MCPTool = {
           // Add metadata directly to data object
           metadata: {
             profile_sections: Object.keys(userProfile),
-            has_google_integration: userProfile.googleIntegration.connected,
+            has_google_integration: userProfile.googleIntegration.connected || userProfile.integrations.google_accounts.length > 0,
+            google_accounts_count: userProfile.integrations.google_accounts.length,
             has_preferences: !!userProfile.preferences,
             completeness_score: userProfile.ai_summary.profile_completeness,
           }
