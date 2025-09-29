@@ -2,17 +2,28 @@ import { Request, Response } from 'express';
 import { AuthenticatedRequest } from '../types';
 import { GoogleAuthService } from '../services/googleAuth';
 import { SupabaseService } from '../services/supabase';
+import jwt from 'jsonwebtoken';
+
+const STATE_SECRET = process.env.STATE_JWT_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || 'dev-secret-change-me';
 
 export class AuthController {
-  static async getGoogleAuthUrl(req: Request, res: Response): Promise<void> {
+  static async getGoogleAuthUrl(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const authUrl = GoogleAuthService.getAuthUrl();
+      if (!req.user) {
+        res.status(401).json({ success: false, error: 'Authentication required' });
+        return;
+      }
+      // Create a short-lived signed state containing the user id
+      const state = jwt.sign({ uid: req.user.id }, STATE_SECRET, { expiresIn: '10m' });
+      const baseUrl = GoogleAuthService.getAuthUrl();
+      const authUrl = `${baseUrl}&state=${encodeURIComponent(state)}`;
       
       res.json({
         success: true,
         data: {
           authUrl,
           message: 'Visit this URL to authorize Google Workspace access',
+          redirectUri: process.env.GOOGLE_REDIRECT_URI,
         },
         timestamp: new Date().toISOString(),
       });
@@ -26,7 +37,7 @@ export class AuthController {
     }
   }
 
-  static async handleGoogleCallback(req: AuthenticatedRequest, res: Response): Promise<void> {
+  static async handleGoogleCallback(req: Request, res: Response): Promise<void> {
     try {
       const { code, state } = req.query;
 
@@ -39,26 +50,58 @@ export class AuthController {
         return;
       }
 
-      if (!req.user) {
-        res.status(401).json({
-          success: false,
-          error: 'User authentication required',
-          timestamp: new Date().toISOString(),
-        });
+      // Verify state and extract user id
+      if (!state || typeof state !== 'string') {
+        res.status(400).json({ success: false, error: 'Missing state' });
+        return;
+      }
+      let userId: string;
+      try {
+        const payload = jwt.verify(state, STATE_SECRET) as any;
+        userId = payload.uid;
+      } catch (e) {
+        res.status(400).json({ success: false, error: 'Invalid state' });
         return;
       }
 
       // Exchange code for tokens
       const tokens = await GoogleAuthService.exchangeCodeForTokens(code);
-      
-      // Store tokens for the authenticated user
-      await SupabaseService.storeGoogleTokens(req.user.id, tokens);
+
+      // Best effort: fetch account identity details (email/name)
+      let accountEmail: string | null = null;
+      let accountName: string | null = null;
+      let externalAccountId: string | null = null;
+      if (tokens.access_token) {
+        const info = await GoogleAuthService.getUserInfo(tokens.access_token);
+        if (info) {
+          accountEmail = info.email || null;
+          accountName = info.name || null;
+          externalAccountId = info.id || null;
+        }
+      }
+
+      // Store tokens for this user as a new user_integration row
+      const integrationId = await SupabaseService.upsertUserIntegration({
+        userId,
+        providerName: 'google_workspace',
+        tokens: {
+          access_token: tokens.access_token || undefined,
+          refresh_token: tokens.refresh_token || undefined,
+          scope: tokens.scope || undefined,
+          expiry_date: tokens.expiry_date || undefined,
+        },
+        accountEmail,
+        accountName,
+        externalAccountId,
+      });
 
       res.json({
         success: true,
         data: {
           message: 'Google Workspace successfully connected',
           scopes: tokens.scope?.split(' ') || [],
+          integrationId,
+          account: { email: accountEmail, name: accountName },
         },
         timestamp: new Date().toISOString(),
       });
@@ -85,29 +128,33 @@ export class AuthController {
 
       let googleConnected = false;
       let googleScopes: string[] = [];
+      let integrations: any[] = [];
 
       try {
-        const tokens = await SupabaseService.getGoogleTokens(req.user.id);
-        console.log(tokens,"tokens form backend")
-        googleConnected = true;
-
-        googleScopes = tokens.scope?.split(' ') || [];
-        
+        integrations = await SupabaseService.listUserIntegrations(req.user.id);
+        const googleOnes = (integrations || []).filter((i: any) => i.integration_providers?.name === 'google_workspace' && i.is_active);
+        if (googleOnes.length > 0) {
+          googleConnected = true;
+          // Scopes are per integration; union for status
+          const scopesSets = googleOnes.map((i: any) => Array.isArray(i.scopes) ? i.scopes : []);
+          const unique = new Set<string>();
+          scopesSets.forEach((arr: string[]) => arr.forEach((s: string) => unique.add(s)));
+          googleScopes = Array.from(unique);
+        }
       } catch (error) {
-        // User hasn't connected Google yet
-        googleConnected = false;
+        // ignore; default flags remain
       }
 
       res.json({
         success: true,
         data: {
-          user: {
-            id: req.user.id,
-            email: req.user.email,
-          },
+          user: req.user 
+            ? { id: req.user.id, email: req.user.email }
+            : undefined,
           googleWorkspace: {
             connected: googleConnected,
             scopes: googleScopes,
+            integrations,
           },
         },
         timestamp: new Date().toISOString(),

@@ -18,6 +18,7 @@ export class GoogleAuthService {
   );
 
   static getAuthUrl(): string {
+    console.log('🔁 Google OAuth redirect_uri in use:', process.env.GOOGLE_REDIRECT_URI);
     return this.oauth2Client.generateAuthUrl({
       access_type: 'offline',
       scope: SCOPES,
@@ -29,6 +30,22 @@ export class GoogleAuthService {
   static async exchangeCodeForTokens(code: string) {
     const { tokens } = await this.oauth2Client.getToken(code);
     return tokens;
+  }
+
+  static async getUserInfo(accessToken: string): Promise<{ email?: string; name?: string; id?: string } | null> {
+    try {
+      const oauth2 = google.oauth2({ version: 'v2', auth: this.oauth2Client });
+      this.oauth2Client.setCredentials({ access_token: accessToken });
+      const { data } = await oauth2.userinfo.get();
+      return {
+        email: data.email || undefined,
+        name: data.name || undefined,
+        id: data.id || undefined,
+      };
+    } catch (error) {
+      console.error('Failed to fetch Google userinfo:', error);
+      return null;
+    }
   }
 
   static async getAuthenticatedClient(userId: string) {

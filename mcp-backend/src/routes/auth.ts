@@ -4,11 +4,11 @@ import { authenticateToken } from '../middleware/auth';
 
 const router = express.Router();
 
-// Public routes
-router.get('/google', AuthController.getGoogleAuthUrl);
+// Authenticated route to generate Google auth URL with state
+router.get('/google', authenticateToken, AuthController.getGoogleAuthUrl);
 
-// Protected routes (require Supabase authentication)
-router.get('/google/callback', authenticateToken, AuthController.handleGoogleCallback);
+// Public callback (verifies signed state to associate user)
+router.get('/google/callback', AuthController.handleGoogleCallback);
 router.get('/status', authenticateToken, AuthController.getAuthStatus);
 router.post('/google/revoke', authenticateToken, AuthController.revokeGoogleAccess);
 router.post('/google/sync-tokens', authenticateToken, AuthController.syncGoogleTokens);

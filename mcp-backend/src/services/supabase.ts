@@ -40,55 +40,183 @@ export class SupabaseService {
   }
 
   static async storeGoogleTokens(userId: string, tokens: any) {
-    console.log('💾 Storing Google tokens in user_profiles for user:', userId);
-    
-    const { error } = await supabaseAdmin
-      .from('user_profiles')
-      .update({
-       
-        google_refresh_token: tokens.refresh_token,
-       
+    console.log('💾 Storing Google tokens in user_integrations for user:', userId);
+
+    // Ensure provider exists
+    const provider = await this.ensureProvider({
+      name: 'google_workspace',
+      display_name: 'Google Workspace',
+      description: 'Google Workspace (Gmail, Calendar, Drive)',
+      auth_type: 'oauth2',
+      icon_url: 'https://www.gstatic.com/images/branding/product/1x/googleg_32dp.png',
+      scopes: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/calendar',
+        'https://www.googleapis.com/auth/userinfo.email',
+        'https://www.googleapis.com/auth/userinfo.profile',
+        'https://www.googleapis.com/auth/drive',
+        'https://www.googleapis.com/auth/drive.file',
+      ],
+    });
+
+    const tokenExpiresAt = tokens.expiry_date ? new Date(tokens.expiry_date).toISOString() : null;
+
+    // Upsert integration entry keyed by user + provider + external account
+    // If we don't have external account yet, we create a placeholder; controller can update later
+    const { data, error } = await supabaseAdmin
+      .from('user_integrations')
+      .insert({
+        user_id: userId,
+        provider_id: provider.id,
+        access_token: tokens.access_token || null,
+        refresh_token: tokens.refresh_token || null,
+        token_expires_at: tokenExpiresAt,
+        scopes: provider.scopes as any,
+        is_active: true,
+        metadata: {},
       })
-      .eq('id', userId);
-
-    if (error) {
-      console.error('❌ Error storing Google tokens:', error);
-      throw error;
-    }
-    
-    console.log('✅ Google tokens stored successfully');
-  }
-
-  static async getGoogleTokens(userId: string) {
-    console.log('🔍 Retrieving Google tokens from user_profiles for user:', userId);
-    
-    const { data, error } = await supabase
-      .from('user_profiles')
-      .select('google_refresh_token')
-      .eq('id', userId)
+      .select()
       .single();
 
     if (error) {
-      console.error('❌ Error retrieving Google tokens:', error);
+      console.error('❌ Error storing Google tokens to user_integrations:', error);
       throw error;
     }
-    
-    if (!data?.google_refresh_token) {
+
+    console.log('✅ Google tokens stored in user_integrations:', data?.id);
+  }
+
+  static async getGoogleTokens(userId: string) {
+    console.log('🔍 Retrieving Google tokens from user_integrations for user:', userId);
+
+    // Find provider id
+    const { data: provider, error: providerError } = await supabase
+      .from('integration_providers')
+      .select('id, name')
+      .eq('name', 'google_workspace')
+      .single();
+    if (providerError || !provider) {
+      throw new Error('Google provider not found');
+    }
+
+    // Fetch the latest active integration for this provider
+    const { data, error } = await supabase
+      .from('user_integrations')
+      .select('id, access_token, refresh_token, token_expires_at, scopes, metadata, account_email')
+      .eq('user_id', userId)
+      .eq('provider_id', provider.id)
+      .eq('is_active', true)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .single();
+
+    if (error || !data) {
+      console.error('❌ Error retrieving Google tokens:', error);
       throw new Error('No Google tokens found for user');
     }
 
-    console.log('✅ Google tokens retrieved:', {
-   
-      hasRefreshToken: !!data.google_refresh_token,
-     
-    });
+    console.log('✅ Google tokens retrieved for integration:', data.id, 'email:', data.account_email);
 
     // Convert to the format expected by Google Auth tools
     return {
-    
-      refresh_token: data.google_refresh_token,
-      scope: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/gmail.readonly',
+      refresh_token: data.refresh_token || undefined,
+      access_token: data.access_token || undefined,
+      scope: Array.isArray(data.scopes) ? (data.scopes as string[]).join(' ') : undefined,
       token_type: 'Bearer',
-    };
+      expiry_date: data.token_expires_at ? new Date(data.token_expires_at).getTime() : undefined,
+    } as any;
+  }
+
+  static async ensureProvider(opts: {
+    name: string;
+    display_name: string;
+    description?: string;
+    auth_type: 'oauth2' | 'api_key' | 'bearer_token';
+    icon_url?: string;
+    scopes?: string[];
+  }): Promise<{ id: string; name: string; scopes: string[] } > {
+    // Try to fetch existing
+    const { data: existing } = await supabase
+      .from('integration_providers')
+      .select('id,name,scopes')
+      .eq('name', opts.name)
+      .maybeSingle();
+
+    if (existing) return { id: (existing as any).id, name: existing.name as any, scopes: (existing as any).scopes || [] };
+
+    const { data, error } = await supabaseAdmin
+      .from('integration_providers')
+      .insert({
+        name: opts.name,
+        display_name: opts.display_name,
+        description: opts.description || null,
+        icon_url: opts.icon_url || null,
+        auth_type: opts.auth_type,
+        auth_config: {},
+        scopes: opts.scopes || [],
+        is_active: true,
+      })
+      .select('id,name,scopes')
+      .single();
+    if (error) throw error;
+    return { id: (data as any).id, name: (data as any).name, scopes: (data as any).scopes || [] };
+  }
+
+  static async upsertUserIntegration(params: {
+    userId: string;
+    providerName: string;
+    tokens: { access_token?: string; refresh_token?: string; expiry_date?: number; scope?: string };
+    accountEmail?: string | null;
+    accountName?: string | null;
+    externalAccountId?: string | null;
+  }): Promise<string> {
+    const provider = await this.ensureProvider({
+      name: params.providerName,
+      display_name: 'Google Workspace',
+      description: 'Google Workspace (Gmail, Calendar, Drive)',
+      auth_type: 'oauth2',
+      icon_url: 'https://www.gstatic.com/images/branding/product/1x/googleg_32dp.png',
+      scopes: params.tokens.scope ? params.tokens.scope.split(' ') : [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/calendar',
+        'https://www.googleapis.com/auth/userinfo.email',
+        'https://www.googleapis.com/auth/userinfo.profile',
+        'https://www.googleapis.com/auth/drive',
+        'https://www.googleapis.com/auth/drive.file',
+      ],
+    });
+
+    const tokenExpiresAt = params.tokens.expiry_date ? new Date(params.tokens.expiry_date).toISOString() : null;
+
+    const { data, error } = await supabaseAdmin
+      .from('user_integrations')
+      .insert({
+        user_id: params.userId,
+        provider_id: provider.id,
+        access_token: params.tokens.access_token || null,
+        refresh_token: params.tokens.refresh_token || null,
+        token_expires_at: tokenExpiresAt,
+        scopes: provider.scopes as any,
+        account_email: params.accountEmail || null,
+        account_name: params.accountName || null,
+        external_account_id: params.externalAccountId || null,
+        is_active: true,
+        metadata: {},
+      })
+      .select('id')
+      .single();
+
+    if (error) throw error;
+    return (data as any).id as string;
+  }
+
+  static async listUserIntegrations(userId: string) {
+    const { data, error } = await supabase
+      .from('user_integrations')
+      .select('id, provider_id, account_email, account_name, external_account_id, scopes, is_active, updated_at, created_at, integration_providers:provider_id (name, display_name, icon_url)')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return data;
   }
 }
