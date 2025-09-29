@@ -7,6 +7,7 @@ const MCP_BASE_URL = process.env.EXPO_PUBLIC_MCP_BASE_URL;
 interface AIQueryRequest {
   query: string;
   sessionId?: string;
+  integrationId?: string; // Selected integration ID for calendar/mail operations
   preferences?: {
     responseStyle?: 'brief' | 'detailed' | 'conversational';
     includeActions?: boolean;
@@ -123,6 +124,7 @@ export class AIService {
       // STEP 4: Build enhanced request with complete user context
       const enhancedRequest = {
         ...request,
+        integrationId: request.integrationId, // Include integration ID for backend
         completeUserContext: completeContext,
         // Legacy support - still include old personalization for backend compatibility
         personalization: completeContext ? {
@@ -131,7 +133,7 @@ export class AIService {
           googleAccount: completeContext.googleAccount
         } : undefined,
         // Add style instructions
-        styleInstructions: completeContext?.profile 
+        styleInstructions: completeContext?.profile
           ? await UserProfileService.getConversationStyleInstructions()
           : undefined
       };

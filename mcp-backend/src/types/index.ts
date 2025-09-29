@@ -65,7 +65,7 @@ export interface EmailMessage {
 export interface MCPTool {
   name: string;
   description: string;
-  execute: (userId: string, params?: any) => Promise<MCPToolResponse>;
+  execute: (userId: string, params?: any, integrationId?: string) => Promise<MCPToolResponse>;
 }
 
 export interface GoogleTokens {

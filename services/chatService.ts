@@ -50,9 +50,10 @@ export class ChatService {
    * Process message with streaming
    */
   static async processMessageWithStreaming(
-    userMessage: string, 
+    userMessage: string,
     callbacks: StreamingCallbacks,
-    sessionId?: string
+    sessionId?: string,
+    integrationId?: string
   ): Promise<void> {
     console.log('🌊 Starting streaming for:', userMessage);
     
@@ -90,9 +91,9 @@ export class ChatService {
     console.log('🔄 Using fallback processing for:', userMessage);
     
     callbacks.onStart?.({ query: userMessage, fallback: true });
-    
+
     try {
-      const responses = await this.processMessage(userMessage, sessionId);
+      const responses = await this.processMessage(userMessage, sessionId, integrationId);
       console.log('✅ Got responses:', responses.length);
       
       if (responses.length > 0) {
@@ -137,7 +138,11 @@ export class ChatService {
     };
   }
 
-  static async processMessage(userMessage: string, sessionId?: string): Promise<ChatMessage[]> {
+  static async processMessage(
+    userMessage: string,
+    sessionId?: string,
+    integrationId?: string
+  ): Promise<ChatMessage[]> {
     // Check cache for repeated queries first (excluding commands)
     if (!userMessage.startsWith('/')) {
       const cachedResponse = this.getCachedResponse(userMessage);
@@ -534,6 +539,7 @@ export class ChatService {
           const aiResponse = await AIService.processQuery({
             query: userMessage,
             sessionId,
+            integrationId, // Pass the selected integration ID
             preferences: {
               responseStyle,
               includeActions: true

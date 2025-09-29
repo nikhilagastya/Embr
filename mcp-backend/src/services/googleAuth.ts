@@ -48,31 +48,30 @@ export class GoogleAuthService {
     }
   }
 
-  static async getAuthenticatedClient(userId: string) {
+  static async getAuthenticatedClient(userId: string, integrationId?: string) {
     try {
       // 1. Get stored tokens (access + refresh) from Supabase
-      const tokens = await SupabaseService.getGoogleTokens(userId);
-  
+      // If integrationId is provided, get tokens for that specific integration
+      const tokens = await SupabaseService.getGoogleTokens(userId, integrationId);
+
       if (!tokens?.refresh_token) {
         throw new Error("No refresh token found. User needs to re-authenticate.");
       }
-  
+
       // 2. Attach tokens to oauth2Client
       this.oauth2Client.setCredentials(tokens);
-  
+
       // 3. Refresh the access token
       const { credentials } = await this.oauth2Client.refreshAccessToken();
-  
+
       // 4. If Google sent a new refresh_token, prefer it over the old one
       const updatedTokens = {
-      
-        refresh_token: credentials.refresh_token || tokens.refresh_token, 
-       
+        refresh_token: credentials.refresh_token || tokens.refresh_token,
       };
-  
-      // 5. Save back to Supabase
-      await SupabaseService.storeGoogleTokens(userId, updatedTokens);
-  
+
+      // 5. Save back to Supabase for the specific integration
+      await SupabaseService.storeGoogleTokens(userId, updatedTokens, integrationId);
+
       return this.oauth2Client;
     } catch (error) {
       console.error("getAuthenticatedClient error:", error);

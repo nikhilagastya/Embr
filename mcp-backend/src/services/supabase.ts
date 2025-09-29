@@ -39,8 +39,8 @@ export class SupabaseService {
     }
   }
 
-  static async storeGoogleTokens(userId: string, tokens: any) {
-    console.log('💾 Storing Google tokens in user_integrations for user:', userId);
+  static async storeGoogleTokens(userId: string, tokens: any, integrationId?: string) {
+    console.log('💾 Storing Google tokens in user_integrations for user:', userId, integrationId ? `integration: ${integrationId}` : '');
 
     // Ensure provider exists
     const provider = await this.ensureProvider({
@@ -61,8 +61,31 @@ export class SupabaseService {
 
     const tokenExpiresAt = tokens.expiry_date ? new Date(tokens.expiry_date).toISOString() : null;
 
-    // Upsert integration entry keyed by user + provider + external account
-    // If we don't have external account yet, we create a placeholder; controller can update later
+    // If integrationId is provided, update that specific integration
+    if (integrationId) {
+      const { data, error } = await supabaseAdmin
+        .from('user_integrations')
+        .update({
+          access_token: tokens.access_token || null,
+          refresh_token: tokens.refresh_token || null,
+          token_expires_at: tokenExpiresAt,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', integrationId)
+        .eq('user_id', userId)
+        .select()
+        .single();
+
+      if (error) {
+        console.error('❌ Error updating Google tokens for integration:', error);
+        throw error;
+      }
+
+      console.log('✅ Google tokens updated for integration:', data?.id);
+      return;
+    }
+
+    // Otherwise, create a new integration entry (original behavior)
     const { data, error } = await supabaseAdmin
       .from('user_integrations')
       .insert({
@@ -86,8 +109,8 @@ export class SupabaseService {
     console.log('✅ Google tokens stored in user_integrations:', data?.id);
   }
 
-  static async getGoogleTokens(userId: string) {
-    console.log('🔍 Retrieving Google tokens from user_integrations for user:', userId);
+  static async getGoogleTokens(userId: string, integrationId?: string) {
+    console.log('🔍 Retrieving Google tokens from user_integrations for user:', userId, integrationId ? `integration: ${integrationId}` : '');
 
     // Find provider id
     const { data: provider, error: providerError } = await supabaseAdmin
@@ -99,16 +122,23 @@ export class SupabaseService {
       throw new Error('Google provider not found');
     }
 
-    // Fetch the latest active integration for this provider
-    const { data, error } = await supabaseAdmin
+    // Build query
+    let query = supabaseAdmin
       .from('user_integrations')
       .select('id, access_token, refresh_token, token_expires_at, scopes, metadata, account_email')
       .eq('user_id', userId)
       .eq('provider_id', provider.id)
-      .eq('is_active', true)
-      .order('updated_at', { ascending: false })
-      .limit(1)
-      .single();
+      .eq('is_active', true);
+
+    // If specific integration ID is provided, fetch that one
+    if (integrationId) {
+      query = query.eq('id', integrationId);
+    } else {
+      // Otherwise, fetch the latest active integration
+      query = query.order('updated_at', { ascending: false }).limit(1);
+    }
+
+    const { data, error } = await query.single();
 
     if (error || !data) {
       console.error('❌ Error retrieving Google tokens:', error);
@@ -214,7 +244,15 @@ export class SupabaseService {
     console.log(userId,'userid')
     const { data, error } = await supabaseAdmin
       .from('user_integrations')
-      .select('*')
+      .select(`
+        *,
+        integration_providers (
+          id,
+          name,
+          display_name,
+          icon_url
+        )
+      `)
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
 

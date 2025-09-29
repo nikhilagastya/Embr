@@ -35,6 +35,7 @@ import { DocumentCreationModal } from '../../components/DocumentCreationModal';
 import { AppModeService, AppMode } from '../../services/appModeService';
 import { useTheme } from '../../contexts/ThemeContext';
 import { LinearGradient } from 'expo-linear-gradient';
+import { AccountSelectorBubble } from '../../components/AccountSelectorBubble';
 
 const CURRENT_SESSION_KEY = 'current_session_id';
 const { width: screenWidth } = Dimensions.get('window');
@@ -216,21 +217,26 @@ export default function Chat() {
       shadowOpacity: 0.05,
       shadowRadius: 8,
       elevation: 5,
-    
+      gap: 8,
+    },
+    textInputWrapper: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colors.surfaceVariant,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingRight: 4,
     },
     textInput: {
       flex: 1,
       minHeight: 44,
       maxHeight: 120,
-      backgroundColor: colors.surfaceVariant,
-      borderRadius: 22,
       paddingHorizontal: 16,
       paddingVertical: 12,
       fontSize: 16,
       color: colors.text,
-      marginRight: 12,
-      borderWidth: 1,
-      borderColor: colors.border,
     },
     sendButton: {
       width: 44,
@@ -317,17 +323,15 @@ export default function Chat() {
       elevation: 8,
     },
     
-    // Voice button styles
-    voiceButton: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: colors.surfaceVariant,
+    // Voice button styles (inside text input)
+    voiceButtonInside: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
-      marginRight: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
+      marginLeft: 4,
     },
     
     // Push-to-talk modal styles
@@ -549,6 +553,8 @@ export default function Chat() {
   const flatListRef = useRef<FlatList>(null);
   const [autoRecord, setautoRecord] = useState(false)
   const messageCache = useRef<Map<string, ChatMessage[]>>(new Map());
+  const [selectedAccountEmail, setSelectedAccountEmail] = useState<string>('');
+  const [selectedIntegrationId, setSelectedIntegrationId] = useState<string>('');
 
   // Fire wave animations
   const fireWave1 = useRef(new Animated.Value(0)).current;
@@ -1032,7 +1038,12 @@ useEffect(() => {
 
     try {
       // Start streaming
-      await ChatService.processMessageWithStreaming(currentInput, streamingCallbacks, currentSession.id);
+      await ChatService.processMessageWithStreaming(
+        currentInput,
+        streamingCallbacks,
+        currentSession.id,
+        selectedIntegrationId // Pass the selected integration ID
+      );
     } catch (error) {
       console.error('❌ Streaming failed, falling back to regular processing:', error);
 
@@ -1041,7 +1052,11 @@ useEffect(() => {
       setThinkingMessage('Processing request...');
 
       try {
-        const responses = await ChatService.processMessage(currentInput, currentSession.id);
+        const responses = await ChatService.processMessage(
+          currentInput,
+          currentSession.id,
+          selectedIntegrationId // Pass the selected integration ID
+        );
         const finalMessages = [...updatedMessages, ...responses];
         setMessages(finalMessages);
 
@@ -1643,31 +1658,43 @@ useEffect(() => {
 
 
           {/* Voice Chat Component */}
-          
 
           <View style={styles.inputContainer}>
-            {/* Voice Button - Left of input */}
-            <TouchableOpacity
-              style={styles.voiceButton}
-              onPress={() => setShowVoicePopup(true)}
-              activeOpacity={0.7}
-            >
-              <MaterialIcons name="mic" size={24} color={colors.primary} />
-            </TouchableOpacity>
-
-            <TextInput
-              style={[
-                styles.textInput,
-                isVoiceModeEnabled && { opacity: 0.6 }
-              ]}
-              value={inputText}
-              onChangeText={setInputText}
-              placeholder={isVoiceModeEnabled ? "Voice mode active - use mic above" : "Type a message or /command..."}
-              placeholderTextColor="#8e8e93"
-              multiline
-              maxLength={500}
-              editable={!isLoading && !isVoiceModeEnabled}
+            {/* Account Selector - Left of input (replacing voice button) */}
+            <AccountSelectorBubble
+              onAccountSelect={(email, integrationId) => {
+                setSelectedAccountEmail(email);
+                setSelectedIntegrationId(integrationId);
+                console.log('Selected account:', email, 'Integration ID:', integrationId);
+              }}
+              selectedAccount={selectedAccountEmail}
+              disabled={isLoading}
             />
+
+            <View style={styles.textInputWrapper}>
+              <TextInput
+                style={[
+                  styles.textInput,
+                  isVoiceModeEnabled && { opacity: 0.6 }
+                ]}
+                value={inputText}
+                onChangeText={setInputText}
+                placeholder={isVoiceModeEnabled ? "Voice mode active..." : "Type a message or /command..."}
+                placeholderTextColor="#8e8e93"
+                multiline
+                maxLength={500}
+                editable={!isLoading && !isVoiceModeEnabled}
+              />
+
+              {/* Voice Button - Inside text input on the right */}
+              <TouchableOpacity
+                style={styles.voiceButtonInside}
+                onPress={() => setShowVoicePopup(true)}
+                activeOpacity={0.7}
+              >
+                <MaterialIcons name="mic" size={22} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
 
             <TouchableOpacity
               style={[

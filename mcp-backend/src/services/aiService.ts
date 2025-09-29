@@ -219,7 +219,11 @@ export class AIService {
   /**
    * Main AI reasoning pipeline
    */
-  async processQuery(context: UserContext, userId: string): Promise<AIResponse> {
+  async processQuery(
+    context: UserContext,
+    userId: string,
+    integrationId?: string
+  ): Promise<AIResponse> {
     try {
 
       // Step 0: Enhanced context enrichment with complete user data
@@ -277,7 +281,7 @@ export class AIService {
           toolUsed: null
         };
       } else {
-        toolResult = await this.executeTool(toolSelection, userId);
+        toolResult = await this.executeTool(toolSelection, userId, integrationId);
       }
       
       // Step 2.5: Check if we need tool chaining
@@ -420,35 +424,39 @@ export class AIService {
   /**
    * Execute the selected MCP tool with caching
    */
-  public async executeTool(selection: AIToolSelection, userId: string): Promise<any> {
+  public async executeTool(
+    selection: AIToolSelection,
+    userId: string,
+    integrationId?: string
+  ): Promise<any> {
     const tool = this.toolRegistry.getTool(selection.tool);
     if (!tool) {
       throw new Error(`Tool ${selection.tool} not found`);
     }
 
     // Create cache key
-    const cacheKey = `${selection.tool}_${userId}_${JSON.stringify(selection.parameters)}`;
-    
+    const cacheKey = `${selection.tool}_${userId}_${integrationId || 'default'}_${JSON.stringify(selection.parameters)}`;
+
     // Check cache for non-real-time tools
     const cachedData = this.responseCache.get(cacheKey);
     if (cachedData && Date.now() - cachedData.timestamp < this.cacheTimeout) {
       return cachedData.result;
     }
 
-    
-    const result = await tool.execute(userId, selection.parameters);
-    
+    // Pass integrationId to tool execution
+    const result = await tool.execute(userId, selection.parameters, integrationId);
+
     // Cache the result
     this.responseCache.set(cacheKey, {
       result,
       timestamp: Date.now()
     });
-    
+
     // Clean old cache entries periodically
     if (this.responseCache.size > 100) {
       this.cleanCache();
     }
-    
+
     return result;
   }
 

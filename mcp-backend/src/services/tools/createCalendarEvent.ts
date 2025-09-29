@@ -14,8 +14,12 @@ interface CreateCalendarEventParams {
 export const createCalendarEventToolDefinition: MCPTool = {
   name: 'createCalendarEvent',
   description: 'Create a new Google Calendar event with specified details',
-  
-  async execute(userId: string, params: CreateCalendarEventParams): Promise<MCPToolResponse> {
+
+  async execute(
+    userId: string,
+    params: CreateCalendarEventParams,
+    integrationId?: string
+  ): Promise<MCPToolResponse> {
     try {
       console.log('📅 Creating calendar event:', params);
 
@@ -48,7 +52,7 @@ export const createCalendarEventToolDefinition: MCPTool = {
         };
       }
 
-      const auth = await GoogleAuthService.getAuthenticatedClient(userId);
+      const auth = await GoogleAuthService.getAuthenticatedClient(userId, integrationId);
       const calendar = google.calendar({ version: 'v3', auth });
 
       // Prepare event data

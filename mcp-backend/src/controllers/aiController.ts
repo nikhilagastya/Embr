@@ -55,7 +55,7 @@ export class AIController {
         return;
       }
 
-      const { query, sessionId, preferences, completeUserContext, model } = req.body;
+      const { query, sessionId, preferences, completeUserContext, model, integrationId } = req.body;
 
       if (!query || typeof query !== 'string') {
         res.status(400).json({
@@ -66,7 +66,7 @@ export class AIController {
         return;
       }
 
-      console.log(`🧠 Processing AI query for ${req.user.email}: "${query}"`);
+      console.log(`🧠 Processing AI query for ${req.user.email}: "${query}"${integrationId ? ` with integration ${integrationId}` : ''}`);
 
       const context: UserContext = {
         query: query.trim(),
@@ -83,7 +83,7 @@ export class AIController {
 
       // Create AI service instance with provided model or user's preferred model
       const aiService = await AIController.createAIServiceForUser(req.user.id, model as AIModelType);
-      const result = await aiService.processQuery(context, req.user.id);
+      const result = await aiService.processQuery(context, req.user.id, integrationId);
 
       res.json({
         success: result.success,
