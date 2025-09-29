@@ -95,7 +95,8 @@ export class AuthController {
         externalAccountId,
       });
 
-      res.json({
+      // Send HTML response that closes the popup window
+      const successData = {
         success: true,
         data: {
           message: 'Google Workspace successfully connected',
@@ -104,14 +105,116 @@ export class AuthController {
           account: { email: accountEmail, name: accountName },
         },
         timestamp: new Date().toISOString(),
-      });
+      };
+
+      const htmlResponse = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Authorization Successful</title>
+          <style>
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              display: flex;
+              justify-content: center;
+              align-items: center;
+              height: 100vh;
+              margin: 0;
+              background: #f5f5f5;
+            }
+            .container {
+              text-align: center;
+              background: white;
+              padding: 40px;
+              border-radius: 12px;
+              box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            }
+            .success { color: #4285F4; font-size: 48px; margin-bottom: 16px; }
+            .message { color: #333; font-size: 18px; margin-bottom: 8px; }
+            .sub-message { color: #666; font-size: 14px; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="success">✓</div>
+            <div class="message">Google Workspace Connected!</div>
+            <div class="sub-message">This window will close automatically...</div>
+          </div>
+          <script>
+            // Send success message to parent window if opened as popup
+            if (window.opener) {
+              window.opener.postMessage(${JSON.stringify(successData)}, '*');
+            }
+            // Close window after a brief delay
+            setTimeout(() => {
+              window.close();
+            }, 2000);
+          </script>
+        </body>
+        </html>
+      `;
+
+      res.setHeader('Content-Type', 'text/html');
+      res.send(htmlResponse);
     } catch (error) {
       console.error('Error handling Google callback:', error);
-      res.status(500).json({
+
+      const errorData = {
         success: false,
         error: 'Failed to process Google authorization',
         timestamp: new Date().toISOString(),
-      });
+      };
+
+      const errorHtmlResponse = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Authorization Failed</title>
+          <style>
+            body {
+              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+              display: flex;
+              justify-content: center;
+              align-items: center;
+              height: 100vh;
+              margin: 0;
+              background: #f5f5f5;
+            }
+            .container {
+              text-align: center;
+              background: white;
+              padding: 40px;
+              border-radius: 12px;
+              box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+            }
+            .error { color: #EA4335; font-size: 48px; margin-bottom: 16px; }
+            .message { color: #333; font-size: 18px; margin-bottom: 8px; }
+            .sub-message { color: #666; font-size: 14px; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="error">✗</div>
+            <div class="message">Authorization Failed</div>
+            <div class="sub-message">This window will close automatically...</div>
+          </div>
+          <script>
+            // Send error message to parent window if opened as popup
+            if (window.opener) {
+              window.opener.postMessage(${JSON.stringify(errorData)}, '*');
+            }
+            // Close window after a brief delay
+            setTimeout(() => {
+              window.close();
+            }, 2000);
+          </script>
+        </body>
+        </html>
+      `;
+
+      res.status(500);
+      res.setHeader('Content-Type', 'text/html');
+      res.send(errorHtmlResponse);
     }
   }
 
@@ -131,7 +234,9 @@ export class AuthController {
       let integrations: any[] = [];
 
       try {
+      
         integrations = await SupabaseService.listUserIntegrations(req.user.id);
+        console.log(integrations,'these are the integrations')
         const googleOnes = (integrations || []).filter((i: any) => i.integration_providers?.name === 'google_workspace' && i.is_active);
         if (googleOnes.length > 0) {
           googleConnected = true;

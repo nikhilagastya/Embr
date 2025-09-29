@@ -29,6 +29,7 @@ export async function getAuthStatus() {
 export async function listGoogleIntegrations(): Promise<Integration[]> {
   const status = await getAuthStatus();
   const list = status?.data?.googleWorkspace?.integrations || [];
+  console.log(status.data,'llkkll')
   return list.map((i: any) => ({
     id: i.id,
     account_email: i.account_email,

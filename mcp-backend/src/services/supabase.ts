@@ -211,12 +211,15 @@ export class SupabaseService {
   }
 
   static async listUserIntegrations(userId: string) {
-    const { data, error } = await supabase
+    console.log(userId,'userid')
+    const { data, error } = await supabaseAdmin
       .from('user_integrations')
-      .select('id, provider_id, account_email, account_name, external_account_id, scopes, is_active, updated_at, created_at, integration_providers:provider_id (name, display_name, icon_url)')
+      .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: false });
+
     if (error) throw error;
+   console.log(data,'dataaa')
     return data;
   }
 }
