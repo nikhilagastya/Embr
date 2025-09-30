@@ -128,6 +128,16 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="emails"
+        options={{
+          title: 'Emails',
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="mail-outline" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="index"
         options={{
           href: null, // Hidden tab, still accessible for redirects

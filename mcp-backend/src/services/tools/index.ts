@@ -31,6 +31,11 @@ import {
 import { getUserProfileToolDefinition } from './getUserProfile';
 import { getAllGoogleDataToolDefinition } from './getAllGoogleData';
 
+// Import email composition and sending tools
+import { replyToEmailToolDefinition } from './replyToEmail';
+import { composeEmailToolDefinition } from './composeEmail';
+import { sendEmailToolDefinition } from './sendEmail';
+
 // Register all tools
 export function registerAllTools() {
   // Existing tools
@@ -59,6 +64,11 @@ export function registerAllTools() {
   // User profile and comprehensive Google integration tools
   MCPToolRegistry.registerTool(getUserProfileToolDefinition);
   MCPToolRegistry.registerTool(getAllGoogleDataToolDefinition);
+
+  // Email composition and sending tools
+  MCPToolRegistry.registerTool(replyToEmailToolDefinition);
+  MCPToolRegistry.registerTool(composeEmailToolDefinition);
+  MCPToolRegistry.registerTool(sendEmailToolDefinition);
 }
 
 // Export tool definitions for potential individual use
@@ -89,4 +99,9 @@ export {
   // User profile and comprehensive Google tools
   getUserProfileToolDefinition,
   getAllGoogleDataToolDefinition,
+
+  // Email composition and sending tools
+  replyToEmailToolDefinition,
+  composeEmailToolDefinition,
+  sendEmailToolDefinition,
 };

@@ -64,7 +64,7 @@ export class AIService {
               maxOutputTokens: 1500, // Limit response length for speed
             }
           }),
-          this.timeout(10000) // Reduced timeout for faster responses
+          this.timeout(30000) // 30 seconds timeout
         ]);
         result = (await response.response).text().trim();
       } else if (this.modelType === 'gpt-4' && this.openai) {
@@ -76,7 +76,7 @@ export class AIService {
             max_tokens: 1500, // Reduced for faster generation and concise responses
             top_p: 0.9, // Focus on more likely tokens for speed
           }),
-          this.timeout(8000) // Reduced timeout for faster responses
+          this.timeout(30000) // 30 seconds timeout
         ]);
         result = completion.choices[0]?.message?.content?.trim() || '';
       } else {
@@ -281,6 +281,8 @@ export class AIService {
           toolUsed: null
         };
       } else {
+        // Pass raw query for safety gating (e.g., sendEmail confirmation)
+        (toolSelection as any).rawQuery = enrichedContext.query;
         toolResult = await this.executeTool(toolSelection, userId, integrationId);
       }
       
@@ -320,7 +322,7 @@ export class AIService {
   public async selectTool(context: UserContext, userId?: string): Promise<AIToolSelection | null> {
     const availableTools = this.toolRegistry.getAllToolMetadata();
     
-
+    console.log(availableTools,'memememo');
 
     // Get conversation context if sessionId is provided
     let conversationContext = '';
@@ -381,6 +383,11 @@ export class AIService {
       * Google Drive Tools: searchGoogleDrive, getGoogleDriveFile, createGoogleDriveFile for Drive operations
       * Document Tools: processDocument for analysis, createDocument/generateContentWithAI for creation
       * Calendar/Email: getTodaysEvents, getEmails with advanced Gmail search syntax
+      * Email Composition:
+        - For "send email to X saying Y" → use composeEmail (NOT sendEmail)
+        - For "reply to this email" → use replyToEmail (NOT sendEmail)
+        - NEVER use sendEmail directly - it's only called after user approves the generated draft
+        - composeEmail generates draft, user reviews, then sendEmail is called separately
       * Web Tools: searchWeb for real-time data, crawlPage for specific URLs
     - **Chaining Recognition**: Recognize when user wants multiple operations (e.g., "get my emails and create a summary document")
     - **Reference Resolution**: When user says "that file", "the document", "my emails", look at recent context to identify what they're referring to
@@ -432,6 +439,21 @@ export class AIService {
     const tool = this.toolRegistry.getTool(selection.tool);
     if (!tool) {
       throw new Error(`Tool ${selection.tool} not found`);
+    }
+
+    // Safety gate: never auto-send emails without explicit user intent
+    if (selection.tool === 'sendEmail') {
+      const q = (selection as any).rawQuery || '';
+      const queryText = typeof q === 'string' && q.length > 0 ? q : '';
+      // Fallback to context awareness below by returning a pending confirmation result
+      const explicitSend = /\b(send( the)? email|send it|go ahead and send|please send|send this)\b/i.test(queryText);
+      if (!explicitSend) {
+        // Do not execute; ask for confirmation in generateResponse
+        return {
+          success: true,
+          data: { pendingConfirmation: true, action: 'sendEmail', params: selection.parameters },
+        };
+      }
     }
 
     // Create cache key
@@ -652,6 +674,11 @@ export class AIService {
    * Generate natural language response from tool result with conversation context
    */
   public async generateResponse(context: UserContext, selection: AIToolSelection, toolResult: any, userId?: string): Promise<string> {
+    // Special handling: email sending requires explicit confirmation
+    if (selection.tool === 'sendEmail' && toolResult?.data?.pendingConfirmation) {
+      return 'I prepared your email draft. Say "send the email" to send it now, or tell me what to change.';
+    }
+
     if (!toolResult.success) {
       return `I couldn't retrieve the information you requested. ${toolResult.error || 'Please try again later.'}`;
     } 
@@ -1114,9 +1141,20 @@ JSON format:
 
       let result;
       try {
-        result = JSON.parse(response);
+        // Clean response - remove markdown code blocks if present
+        let cleanedResponse = response.trim();
+
+        // Remove ```json and ``` markers
+        if (cleanedResponse.startsWith('```json')) {
+          cleanedResponse = cleanedResponse.replace(/^```json\s*/, '').replace(/```\s*$/, '');
+        } else if (cleanedResponse.startsWith('```')) {
+          cleanedResponse = cleanedResponse.replace(/^```\s*/, '').replace(/```\s*$/, '');
+        }
+
+        result = JSON.parse(cleanedResponse.trim());
       } catch (parseError) {
         console.error('❌ Failed to parse deeplink intent response:', parseError);
+        console.error('Raw response:', response);
         return {
           isDeepLinkIntent: false,
           confidence: 0,

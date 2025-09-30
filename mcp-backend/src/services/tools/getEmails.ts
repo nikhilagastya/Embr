@@ -3,6 +3,55 @@ import { MCPTool, MCPToolResponse, EmailMessage } from '../../types';
 import { GoogleAuthService } from '../googleAuth';
 import { SupabaseService } from '../supabase';
 
+// Helper function to analyze if email needs a reply
+function analyzeIfNeedsReply(subject: string, content: string, from: string, isUnread: boolean): { needs: boolean; reason?: string } {
+  const lowerSubject = subject.toLowerCase();
+  const lowerContent = content.toLowerCase();
+
+  // Don't suggest replies for automated/no-reply emails
+  if (from.toLowerCase().includes('no-reply') || from.toLowerCase().includes('noreply')) {
+    return { needs: false };
+  }
+
+  // Check for question marks indicating questions
+  const hasQuestions = (lowerContent.match(/\?/g) || []).length > 0;
+
+  // Check for action-required keywords
+  const actionKeywords = [
+    'please review', 'need your', 'waiting for', 'follow up', 'respond', 'reply',
+    'let me know', 'get back', 'your input', 'your feedback', 'your thoughts',
+    'can you', 'could you', 'would you', 'urgent', 'asap', 'action required'
+  ];
+  const hasActionKeyword = actionKeywords.some(keyword =>
+    lowerSubject.includes(keyword) || lowerContent.includes(keyword)
+  );
+
+  // Newsletters, notifications usually don't need replies
+  const isNotification = [
+    'newsletter', 'notification', 'alert', 'digest', 'update',
+    'confirmation', 'receipt', 'invoice', 'automated'
+  ].some(keyword => lowerSubject.includes(keyword));
+
+  if (isNotification) {
+    return { needs: false };
+  }
+
+  // Determine if needs reply
+  if (hasQuestions && isUnread) {
+    return { needs: true, reason: 'Contains unanswered questions' };
+  }
+
+  if (hasActionKeyword && isUnread) {
+    return { needs: true, reason: 'Requires action or response' };
+  }
+
+  if (isUnread && !isNotification && (hasQuestions || hasActionKeyword)) {
+    return { needs: true, reason: 'Unread and may need attention' };
+  }
+
+  return { needs: false };
+}
+
 interface GetEmailsParams {
   maxResults?: number; // Default: 20, Max: 100
   query?: string; // Gmail search query (supports full Gmail search syntax)
@@ -14,6 +63,8 @@ interface GetEmailsParams {
     after?: string; // Date in YYYY/MM/DD format
     before?: string; // Date in YYYY/MM/DD format
   };
+  integrationId?: string; // Specific Google account integration ID to fetch from
+  allAccounts?: boolean; // Fetch from all connected accounts (default: false)
 }
 
 export const getEmailsToolDefinition: MCPTool = {
@@ -48,57 +99,73 @@ export const getEmailsToolDefinition: MCPTool = {
       
       console.log(`🔍 Search query: "${searchQuery}", Max results: ${maxResults}, Format: ${format}`);
 
-      // Get user integrations to determine source account
+      // Get user integrations to determine which accounts to fetch from
       const userIntegrations = await SupabaseService.listUserIntegrations(userId);
-      const googleIntegration = userIntegrations.find(i =>
+      const activeIntegrations = userIntegrations.filter(i =>
         i.is_active && i.refresh_token && i.provider_id
       );
 
-      const sourceAccount = googleIntegration?.account_email || 'Primary Google Account';
-
-      const auth = await GoogleAuthService.getAuthenticatedClient(userId);
-      const gmail = google.gmail({ version: 'v1', auth });
-
-      // Get list of messages with advanced search
-      const listParams: any = {
-        userId: 'me',
-        maxResults,
-        includeSpamTrash,
-      };
-      
-      if (searchQuery.trim()) {
-        listParams.q = searchQuery;
-      }
-      
-      if (params.labelIds?.length) {
-        listParams.labelIds = params.labelIds;
-      }
-
-      const messagesResponse = await gmail.users.messages.list(listParams);
-      const messages = messagesResponse.data.messages || [];
-      
-      console.log(`📨 Found ${messages.length} messages matching criteria`);
-      
-      if (messages.length === 0) {
+      if (activeIntegrations.length === 0) {
         return {
-          success: true,
-          data: {
-            messages: [],
-            summary: {
-              total: 0,
-              unread: 0,
-              senders: [],
-              subjects: [],
-              todayCount: 0,
-              thisWeekCount: 0,
-            },
-            searchQuery,
-            maxResults,
-            format,
-            fetchedAt: new Date().toISOString(),
-          },
+          success: false,
+          error: 'No active Google integrations found. Please connect your Google account.',
           timestamp: new Date().toISOString(),
         };
+      }
+
+      // Determine which integrations to fetch from
+      let integrationsToFetch = activeIntegrations;
+
+      if (params.integrationId) {
+        // Fetch from specific account
+        integrationsToFetch = activeIntegrations.filter(i => i.id === params.integrationId);
+        if (integrationsToFetch.length === 0) {
+          return {
+            success: false,
+            error: 'Specified integration not found or inactive.',
+            timestamp: new Date().toISOString(),
+          };
+        }
+      } else if (!params.allAccounts) {
+        // Default: fetch from first active account only
+        integrationsToFetch = [activeIntegrations[0]];
+      }
+
+      console.log(`📧 Fetching from ${integrationsToFetch.length} account(s)`);
+
+      // Fetch emails from all selected integrations
+      const aggregatedMessages: EmailMessage[] = [];
+
+      for (const integration of integrationsToFetch) {
+        try {
+          const sourceAccount = integration.account_email || 'Google Account';
+          console.log(`📧 Fetching from: ${sourceAccount}`);
+
+          const auth = await GoogleAuthService.getAuthenticatedClient(userId, integration.id);
+          const gmail = google.gmail({ version: 'v1', auth });
+
+          // Get list of messages with advanced search
+          const listParams: any = {
+            userId: 'me',
+            maxResults: Math.ceil(maxResults / integrationsToFetch.length), // Split max results across accounts
+            includeSpamTrash,
+          };
+
+          if (searchQuery.trim()) {
+            listParams.q = searchQuery;
+          }
+
+          if (params.labelIds?.length) {
+            listParams.labelIds = params.labelIds;
+          }
+
+          const messagesResponse = await gmail.users.messages.list(listParams);
+          const messages = messagesResponse.data.messages || [];
+      
+      console.log(`📨 Found ${messages.length} messages matching criteria`);
+      if (messages.length === 0) {
+        // Nothing from this account; continue to the next one
+        continue;
       }
 
       // Fetch details for each message based on format
@@ -174,7 +241,10 @@ export const getEmailsToolDefinition: MCPTool = {
                 });
               }
 
-              const emailMessage: EmailMessage & { source?: string } = {
+              // Determine if email needs a reply (simple heuristics)
+              const needsReply = analyzeIfNeedsReply(subject, body || snippet, from, isUnread);
+
+              const emailMessage: EmailMessage & { source?: string; needsReply?: boolean; replyReason?: string } = {
                 id: msg.id!,
                 threadId: msg.threadId!,
                 subject,
@@ -192,6 +262,8 @@ export const getEmailsToolDefinition: MCPTool = {
                 attachments: attachments.length > 0 ? attachments : undefined,
                 sizeEstimate: msg.sizeEstimate || undefined,
                 source: `Gmail: ${sourceAccount}`,
+                needsReply: needsReply.needs,
+                replyReason: needsReply.reason,
               };
 
               detailedMessages.push(emailMessage);
@@ -202,36 +274,38 @@ export const getEmailsToolDefinition: MCPTool = {
           })
         );
       }
+      // Accumulate
+      aggregatedMessages.push(...detailedMessages);
+        } catch (error) {
+          console.error('❌ Error fetching from integration:', error);
+          // continue to next integration
+          continue;
+        }
+      } // end for each integration
 
+      // After fetching across accounts, prepare summary and return
       // Sort by date (newest first)
-      detailedMessages.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      aggregatedMessages.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
-      // Generate comprehensive summary statistics
       const now = new Date();
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
       const weekStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      
+
       const summary = {
-        total: detailedMessages.length,
-        unread: detailedMessages.filter(msg => msg.unread).length,
-        important: detailedMessages.filter(msg => msg.important).length,
-        starred: detailedMessages.filter(msg => msg.starred).length,
-        withAttachments: detailedMessages.filter(msg => msg.attachments && msg.attachments.length > 0).length,
-        senders: Array.from(new Set(detailedMessages.map(msg => {
-          // Extract email from "Name <email>" format
+        total: aggregatedMessages.length,
+        unread: aggregatedMessages.filter(msg => msg.unread).length,
+        important: aggregatedMessages.filter(msg => msg.important).length,
+        starred: aggregatedMessages.filter(msg => msg.starred).length,
+        needsReply: aggregatedMessages.filter((msg: any) => (msg as any).needsReply).length,
+        withAttachments: aggregatedMessages.filter(msg => (msg.attachments && msg.attachments.length > 0)).length,
+        senders: Array.from(new Set(aggregatedMessages.map(msg => {
           const match = msg.from.match(/<(.+)>/);
           return match ? match[1] : msg.from;
-        }))).slice(0, 10), // Top 10 unique senders
-        subjects: detailedMessages.slice(0, 5).map(msg => msg.subject), // Top 5 subjects
-        todayCount: detailedMessages.filter(msg => {
-          const msgDate = new Date(msg.date);
-          return msgDate >= todayStart;
-        }).length,
-        thisWeekCount: detailedMessages.filter(msg => {
-          const msgDate = new Date(msg.date);
-          return msgDate >= weekStart;
-        }).length,
-        labelCounts: detailedMessages.reduce((acc, msg) => {
+        }))).slice(0, 10),
+        subjects: aggregatedMessages.slice(0, 5).map(msg => msg.subject),
+        todayCount: aggregatedMessages.filter(msg => new Date(msg.date) >= todayStart).length,
+        thisWeekCount: aggregatedMessages.filter(msg => new Date(msg.date) >= weekStart).length,
+        labelCounts: aggregatedMessages.reduce((acc, msg) => {
           msg.labels?.forEach(label => {
             acc[label] = (acc[label] || 0) + 1;
           });
@@ -242,14 +316,13 @@ export const getEmailsToolDefinition: MCPTool = {
       return {
         success: true,
         data: {
-          messages: detailedMessages,
+          messages: aggregatedMessages,
           summary,
           searchQuery,
           maxResults,
-          actualResults: detailedMessages.length,
+          actualResults: aggregatedMessages.length,
           format,
           includeBody,
-          sourceAccount,
           fetchedAt: new Date().toISOString(),
         },
         timestamp: new Date().toISOString(),

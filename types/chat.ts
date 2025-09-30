@@ -1,6 +1,6 @@
 export interface ChatMessage {
   id: string;
-  type: 'user' | 'assistant' | 'system' | 'tool' | 'file' | 'document';
+  type: 'user' | 'assistant' | 'system' | 'tool' | 'file' | 'document' | 'email' | 'emailCompose';
   content: string;
   timestamp: string;
   metadata?: {
@@ -17,6 +17,26 @@ export interface ChatMessage {
     wordCount?: number;
     operations?: string[];
     documentType?: 'text' | 'markdown' | 'html' | 'json' | 'csv';
+    emailData?: {
+      id?: string;
+      threadId?: string;
+      to?: string;
+      subject?: string;
+      body?: string;
+      from?: string;
+      date?: string;
+      needsReply?: boolean;
+      replyReason?: string;
+    };
+    emailComposeData?: {
+      to: string;
+      subject: string;
+      body: string;
+      mode: 'compose' | 'reply';
+      originalEmailId?: string;
+      threadId?: string;
+      inReplyTo?: string;
+    };
   };
 }
 

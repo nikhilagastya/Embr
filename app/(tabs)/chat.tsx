@@ -32,6 +32,9 @@ import { FileOperationCard } from '../../components/FileOperationCard';
 import { DocumentAnalysisCard } from '../../components/DocumentAnalysisCard';
 import { DriveFileCard } from '../../components/DriveFileCard';
 import { DocumentCreationModal } from '../../components/DocumentCreationModal';
+import { EmailComposerModal } from '../../components/EmailComposerModal';
+import { EmailCard } from '../../components/EmailCard';
+import { EmailComposeCard } from '../../components/EmailComposeCard';
 import { AppModeService, AppMode } from '../../services/appModeService';
 import { useTheme } from '../../contexts/ThemeContext';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -555,6 +558,9 @@ export default function Chat() {
   const messageCache = useRef<Map<string, ChatMessage[]>>(new Map());
   const [selectedAccountEmail, setSelectedAccountEmail] = useState<string>('');
   const [selectedIntegrationId, setSelectedIntegrationId] = useState<string>('');
+  const [emailComposerVisible, setEmailComposerVisible] = useState(false);
+  const [emailComposerMode, setEmailComposerMode] = useState<'compose' | 'reply'>('compose');
+  const [emailComposerData, setEmailComposerData] = useState<any>(null);
 
   // Fire wave animations
   const fireWave1 = useRef(new Animated.Value(0)).current;
@@ -1315,6 +1321,75 @@ useEffect(() => {
     const isTool = item.type === 'tool';
     const isFile = item.type === 'file';
     const isDocument = item.type === 'document';
+    const isEmail = item.type === 'email';
+    const isEmailCompose = item.type === 'emailCompose';
+
+    // Handle email compose messages
+    if (isEmailCompose && item.metadata?.emailComposeData) {
+      const composeData = item.metadata.emailComposeData;
+      return (
+        <View style={[styles.messageContainer, styles.assistantMessage]}>
+          <EmailComposeCard
+            initialTo={composeData.to}
+            initialSubject={composeData.subject}
+            initialBody={composeData.body}
+            mode={composeData.mode}
+            originalEmailId={composeData.originalEmailId}
+            threadId={composeData.threadId}
+            inReplyTo={composeData.inReplyTo}
+            onSent={() => {
+              // Optionally refresh email list or show confirmation
+            }}
+          />
+          <Text style={styles.timestamp}>
+            {new Date(item.timestamp).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit'
+            })}
+          </Text>
+        </View>
+      );
+    }
+
+    // Handle email messages
+    if (isEmail && item.metadata?.emailData) {
+      const emailData = item.metadata.emailData;
+      return (
+        <View style={[styles.messageContainer, styles.assistantMessage]}>
+          <EmailCard
+            email={{
+              id: emailData.id || '',
+              subject: emailData.subject || '',
+              from: emailData.from || '',
+              date: emailData.date || new Date().toISOString(),
+              snippet: emailData.body?.substring(0, 150) || '',
+              unread: false,
+              needsReply: emailData.needsReply,
+              replyReason: emailData.replyReason,
+              threadId: emailData.threadId,
+            }}
+            onReply={() => {
+              setEmailComposerMode('reply');
+              setEmailComposerData(emailData);
+              setEmailComposerVisible(true);
+            }}
+            onPress={() => {
+              // Show full email details
+              Alert.alert(
+                emailData.subject || 'Email',
+                emailData.body || 'No content'
+              );
+            }}
+          />
+          <Text style={styles.timestamp}>
+            {new Date(item.timestamp).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit'
+            })}
+          </Text>
+        </View>
+      );
+    }
 
     // Handle specialized card types
     if (isFile && item.metadata?.toolData) {
@@ -1731,6 +1806,21 @@ useEffect(() => {
         <DocumentCreationModal
           visible={showDocumentModal}
           onClose={() => setShowDocumentModal(false)}
+        />
+
+        {/* Email Composer Modal */}
+        <EmailComposerModal
+          visible={emailComposerVisible}
+          onClose={() => {
+            setEmailComposerVisible(false);
+            setEmailComposerData(null);
+          }}
+          mode={emailComposerMode}
+          emailData={emailComposerData}
+          onSent={() => {
+            // Refresh emails or show success message
+            Alert.alert('Success', 'Email sent successfully!');
+          }}
         />
 
         {/* Push-to-Talk Modal */}

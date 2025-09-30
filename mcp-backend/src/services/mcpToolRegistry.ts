@@ -16,11 +16,20 @@ import {
   getGoogleDriveFileToolDefinition, 
   createGoogleDriveFileToolDefinition 
 } from './tools/googleDriveTools';
-import { 
-  processDocumentToolDefinition, 
-  createDocumentToolDefinition, 
-  generateContentWithAIToolDefinition 
+import {
+  processDocumentToolDefinition,
+  createDocumentToolDefinition,
+  generateContentWithAIToolDefinition
 } from './tools/documentTools';
+import {
+  replyToEmailToolDefinition
+} from './tools/replyToEmail';
+import {
+  composeEmailToolDefinition
+} from './tools/composeEmail';
+import {
+  sendEmailToolDefinition
+} from './tools/sendEmail';
 
 export class MCPToolRegistry {
   private static instance: MCPToolRegistry;
@@ -683,6 +692,178 @@ export class MCPToolRegistry {
           query: "Write a blog post about the future of AI",
           expectedParams: { prompt: "Write an engaging blog post about AI trends and future developments", contentType: "blog_post", length: "medium" },
           description: "Generate blog content with AI"
+        }
+      ],
+      timeContext: 'realtime',
+      dataAccess: 'write'
+    });
+
+    // Register Email Composition and Sending Tools
+    this.registerToolWithMetadata('replyToEmail', replyToEmailToolDefinition, {
+      name: 'replyToEmail',
+      description: 'Generate an AI-powered reply to an existing email with professional tone and context awareness',
+      category: 'email',
+      parameters: [
+        {
+          name: 'emailId',
+          type: 'string',
+          description: 'ID of the email to reply to',
+          required: true,
+          examples: ['18d4c5a2b1234567']
+        },
+        {
+          name: 'context',
+          type: 'string',
+          description: 'Additional context or specific points to include in the reply',
+          required: false,
+          examples: ['Confirm availability for meeting', 'Decline politely', 'Ask for more details']
+        },
+        {
+          name: 'tone',
+          type: 'string',
+          description: 'Tone of the reply',
+          required: false,
+          examples: ['professional', 'casual', 'formal', 'friendly']
+        }
+      ],
+      examples: [
+        {
+          query: "Reply to this email saying I'm available",
+          expectedParams: { emailId: "18d4c5a2b1234567", context: "Confirm availability", tone: "professional" },
+          description: "Generate a professional reply confirming availability"
+        },
+        {
+          query: "Write a reply declining the meeting request",
+          expectedParams: { emailId: "18d4c5a2b1234567", context: "Decline politely", tone: "professional" },
+          description: "Generate a polite decline response"
+        }
+      ],
+      timeContext: 'realtime',
+      dataAccess: 'both'
+    });
+
+    this.registerToolWithMetadata('composeEmail', composeEmailToolDefinition, {
+      name: 'composeEmail',
+      description: 'Generate a new email with AI assistance based on context, recipient, and purpose',
+      category: 'email',
+      parameters: [
+        {
+          name: 'to',
+          type: 'string',
+          description: 'Recipient email address',
+          required: true,
+          examples: ['john@company.com', 'team@organization.org']
+        },
+        {
+          name: 'subject',
+          type: 'string',
+          description: 'Email subject line',
+          required: false,
+          examples: ['Project Update', 'Meeting Request', 'Follow-up']
+        },
+        {
+          name: 'context',
+          type: 'string',
+          description: 'What the email should be about - the message or purpose',
+          required: true,
+          examples: ['Request a meeting for next week', 'Send project update', 'Thank them for their help']
+        },
+        {
+          name: 'tone',
+          type: 'string',
+          description: 'Tone of the email',
+          required: false,
+          examples: ['professional', 'casual', 'formal', 'friendly']
+        },
+        {
+          name: 'length',
+          type: 'string',
+          description: 'Length of the email',
+          required: false,
+          examples: ['short', 'medium', 'long']
+        }
+      ],
+      examples: [
+        {
+          query: "Compose an email to john@company.com requesting a meeting",
+          expectedParams: { to: "john@company.com", context: "Request a meeting for next week to discuss project", tone: "professional", length: "medium" },
+          description: "Generate a professional meeting request email"
+        },
+        {
+          query: "Write an email to team@company.com with project update",
+          expectedParams: { to: "team@company.com", subject: "Project Update", context: "Share progress and next steps", tone: "professional", length: "medium" },
+          description: "Generate a project update email"
+        }
+      ],
+      timeContext: 'realtime',
+      dataAccess: 'write'
+    });
+
+    this.registerToolWithMetadata('sendEmail', sendEmailToolDefinition, {
+      name: 'sendEmail',
+      description: 'Send an email directly via Gmail with the exact content provided. No AI generation - used after user reviews and approves content',
+      category: 'email',
+      parameters: [
+        {
+          name: 'to',
+          type: 'string',
+          description: 'Recipient email address(es), comma-separated',
+          required: true,
+          examples: ['john@company.com', 'john@company.com,jane@company.com']
+        },
+        {
+          name: 'subject',
+          type: 'string',
+          description: 'Email subject line',
+          required: true,
+          examples: ['Project Update', 'Meeting Request', 'Follow-up']
+        },
+        {
+          name: 'body',
+          type: 'string',
+          description: 'Email body content (plain text or HTML)',
+          required: true,
+          examples: ['Hello,\n\nThis is a test email.\n\nBest regards']
+        },
+        {
+          name: 'cc',
+          type: 'string',
+          description: 'CC recipients, comma-separated',
+          required: false,
+          examples: ['manager@company.com']
+        },
+        {
+          name: 'bcc',
+          type: 'string',
+          description: 'BCC recipients, comma-separated',
+          required: false,
+          examples: ['archive@company.com']
+        },
+        {
+          name: 'inReplyTo',
+          type: 'string',
+          description: 'Message-ID of email being replied to (for threading)',
+          required: false,
+          examples: ['<CADj3K_message-id@mail.gmail.com>']
+        },
+        {
+          name: 'threadId',
+          type: 'string',
+          description: 'Thread ID for reply threading',
+          required: false,
+          examples: ['18d4c5a2b1234567']
+        }
+      ],
+      examples: [
+        {
+          query: "Send the email",
+          expectedParams: { to: "john@company.com", subject: "Meeting Request", body: "Hello John,\n\nI would like to schedule a meeting..." },
+          description: "Send a composed email directly"
+        },
+        {
+          query: "Send this email to the team",
+          expectedParams: { to: "team@company.com", subject: "Update", body: "Team,\n\nHere is the latest update..." },
+          description: "Send email to multiple recipients"
         }
       ],
       timeContext: 'realtime',

@@ -583,16 +583,67 @@ export class ChatService {
                 ));
               }
             } else {
-              // Regular AI response without deeplink
-              responses.push(this.createMessage(
-                'assistant',
-                aiResponse.data.response,
-                {
-                  toolName: aiResponse.data.toolUsed,
-                  toolData: aiResponse.data.rawData
-                }
-              ));
-              
+              // Check if this is an email query - display emails as individual cards
+              if (aiResponse.data.toolUsed === 'getEmails' && aiResponse.data.rawData?.messages) {
+                // Add summary message first
+                responses.push(this.createMessage(
+                  'assistant',
+                  aiResponse.data.response
+                ));
+
+                // Add individual email cards
+                const emails = aiResponse.data.rawData.messages.slice(0, 10); // Limit to 10 for chat
+                emails.forEach((email: any) => {
+                  responses.push(this.createMessage(
+                    'email',
+                    email.snippet || email.body?.substring(0, 150) || '',
+                    {
+                      toolName: 'getEmails',
+                      emailData: {
+                        id: email.id,
+                        threadId: email.threadId,
+                        to: email.to?.[0],
+                        subject: email.subject,
+                        body: email.body,
+                        from: email.from,
+                        date: email.date,
+                        needsReply: email.needsReply,
+                        replyReason: email.replyReason,
+                      }
+                    }
+                  ));
+                });
+              } else if (aiResponse.data.toolUsed === 'composeEmail' || aiResponse.data.toolUsed === 'replyToEmail') {
+                // Email composition - show compose modal with generated content
+                responses.push(this.createMessage(
+                  'emailCompose',
+                  aiResponse.data.response || 'I\'ve generated an email draft for you.',
+                  {
+                    toolName: aiResponse.data.toolUsed,
+                    emailComposeData: {
+                      to: aiResponse.data.rawData?.to || '',
+                      subject: aiResponse.data.rawData?.subject || aiResponse.data.rawData?.replySubject || '',
+                      body: aiResponse.data.rawData?.body || aiResponse.data.rawData?.replyBody || '',
+                      mode: aiResponse.data.toolUsed === 'replyToEmail' ? 'reply' : 'compose',
+                      // For replies, include original email data
+                      originalEmailId: aiResponse.data.toolUsed === 'replyToEmail' ? aiResponse.data.rawData?.emailId : undefined,
+                      threadId: aiResponse.data.rawData?.threadId,
+                      inReplyTo: aiResponse.data.rawData?.inReplyTo,
+                    }
+                  }
+                ));
+              } else {
+                // Regular AI response without deeplink
+                responses.push(this.createMessage(
+                  'assistant',
+                  aiResponse.data.response,
+                  {
+                    toolName: aiResponse.data.toolUsed,
+                    toolData: aiResponse.data.rawData
+                  }
+                ));
+              }
+
               // Add suggested actions if available
               if (aiResponse.data.suggestedActions && aiResponse.data.suggestedActions.length > 0) {
                 responses.push(this.createMessage(
