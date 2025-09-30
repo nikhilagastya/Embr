@@ -155,7 +155,7 @@ export default function AuthCallback() {
         hasProviderToken: !!tokens.providerToken,
         hasProviderRefreshToken: !!tokens.providerRefreshToken
       });
-  
+
       const { error } = await supabase
         .from('user_profiles') // Replace with your actual table name
         .upsert({
@@ -165,15 +165,50 @@ export default function AuthCallback() {
           // avatar_url: user.user_metadata?.avatar_url || user.user_metadata?.picture,
           // provider_token: tokens.providerToken,
           google_refresh_token: tokens.providerRefreshToken,
-          
+
           created_at: new Date().toISOString()
         });
-  
+
       if (error) {
         throw new Error(`Database error: ${error.message}`);
       }
-  
+
       console.log('✅ User profile saved to database');
+
+      // Also store the auth user as an integration so they can access their own emails
+      if (tokens.providerRefreshToken) {
+        try {
+          console.log('💾 Storing auth user as integration...');
+          const MCP_BASE_URL = process.env.EXPO_PUBLIC_MCP_BASE_URL;
+          const { data: { session: currentSession } } = await supabase.auth.getSession();
+
+          if (currentSession) {
+            const response = await fetch(`${MCP_BASE_URL}/auth/google/store-auth-integration`, {
+              method: 'POST',
+              headers: {
+                'Authorization': `Bearer ${currentSession.access_token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                providerToken: tokens.providerToken,
+                providerRefreshToken: tokens.providerRefreshToken,
+                userMetadata: user.user_metadata,
+              }),
+            });
+
+            if (response.ok) {
+              const result = await response.json();
+              console.log('✅ Auth user stored as integration:', result.data?.integrationId);
+            } else {
+              const errorData = await response.json();
+              console.error('⚠️ Failed to store auth user as integration:', errorData.error);
+            }
+          }
+        } catch (integrationError) {
+          console.error('⚠️ Error storing auth user as integration:', integrationError);
+          // Don't fail the auth flow, just log the error
+        }
+      }
     } catch (err) {
       console.error('❌ saveUserProfile error:', err);
       throw new Error(`Failed to save user profile: ${err.message}`);

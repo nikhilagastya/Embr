@@ -260,4 +260,75 @@ export class SupabaseService {
    console.log(data,'dataaa')
     return data;
   }
+
+  static async storeGoogleIntegrationFromAuth(params: {
+    userId: string;
+    tokens: any;
+    accountEmail?: string;
+    accountName?: string;
+    externalAccountId?: string;
+  }): Promise<string> {
+    console.log('💾 Storing Google integration from auth:', params.accountEmail);
+
+    // Ensure provider exists
+    const provider = await this.ensureProvider({
+      name: 'google_workspace',
+      display_name: 'Google Workspace',
+      auth_type: 'oauth2',
+      icon_url: 'https://www.google.com/favicon.ico',
+      scopes: [
+        'https://www.googleapis.com/auth/userinfo.email',
+        'https://www.googleapis.com/auth/userinfo.profile',
+        'https://www.googleapis.com/auth/calendar',
+        'https://www.googleapis.com/auth/calendar.events',
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/gmail.send',
+        'https://www.googleapis.com/auth/drive',
+        'https://www.googleapis.com/auth/drive.file',
+      ],
+    });
+
+    const tokenExpiresAt = params.tokens.expiry_date ? new Date(params.tokens.expiry_date).toISOString() : null;
+
+    // Check if integration already exists for this email
+    const { data: existing } = await supabaseAdmin
+      .from('user_integrations')
+      .select('id')
+      .eq('user_id', params.userId)
+      .eq('provider_id', provider.id)
+      .eq('account_email', params.accountEmail)
+      .single();
+
+    if (existing) {
+      console.log('✅ Integration already exists for this auth user:', existing.id);
+      return existing.id;
+    }
+
+    // Create new integration
+    const { data, error } = await supabaseAdmin
+      .from('user_integrations')
+      .insert({
+        user_id: params.userId,
+        provider_id: provider.id,
+        access_token: params.tokens.access_token || null,
+        refresh_token: params.tokens.refresh_token || null,
+        token_expires_at: tokenExpiresAt,
+        scopes: provider.scopes as any,
+        is_active: true,
+        account_email: params.accountEmail || null,
+        account_name: params.accountName || null,
+        external_account_id: params.externalAccountId || null,
+        metadata: {},
+      })
+      .select()
+      .single();
+
+    if (error) {
+      console.error('❌ Error storing Google integration from auth:', error);
+      throw error;
+    }
+
+    console.log('✅ Google integration stored from auth:', data?.id);
+    return (data as any).id as string;
+  }
 }

@@ -373,4 +373,71 @@ export class AuthController {
       });
     }
   }
+
+  static async storeAuthUserAsIntegration(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          error: 'User authentication required',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const { providerToken, providerRefreshToken, userMetadata } = req.body;
+
+      console.log('💾 Storing authenticated user as integration:', {
+        userId: req.user.id,
+        email: req.user.email,
+        hasProviderToken: !!providerToken,
+        hasProviderRefreshToken: !!providerRefreshToken,
+      });
+
+      if (!providerRefreshToken) {
+        res.status(400).json({
+          success: false,
+          error: 'Provider refresh token is required',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      // Prepare tokens for storage
+      const tokens = {
+        access_token: providerToken || '',
+        refresh_token: providerRefreshToken,
+        scope: 'https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/calendar https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/drive.file',
+        token_type: 'Bearer',
+        expiry_date: Date.now() + 3600000, // 1 hour from now
+      };
+
+      // Store as integration using the existing service method
+      const integrationId = await SupabaseService.storeGoogleIntegrationFromAuth({
+        userId: req.user.id,
+        tokens,
+        accountEmail: req.user.email || userMetadata?.email,
+        accountName: userMetadata?.full_name || userMetadata?.name,
+        externalAccountId: userMetadata?.sub || req.user.id,
+      });
+
+      console.log('✅ Auth user stored as integration:', integrationId);
+
+      res.json({
+        success: true,
+        data: {
+          message: 'Auth user successfully stored as integration',
+          integrationId,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('❌ Error storing auth user as integration:', error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to store integration',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
 }

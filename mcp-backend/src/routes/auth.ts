@@ -12,5 +12,6 @@ router.get('/google/callback', AuthController.handleGoogleCallback);
 router.get('/status', authenticateToken, AuthController.getAuthStatus);
 router.post('/google/revoke', authenticateToken, AuthController.revokeGoogleAccess);
 router.post('/google/sync-tokens', authenticateToken, AuthController.syncGoogleTokens);
+router.post('/google/store-auth-integration', authenticateToken, AuthController.storeAuthUserAsIntegration);
 
 export default router;
