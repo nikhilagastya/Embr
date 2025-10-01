@@ -440,4 +440,49 @@ export class AuthController {
       });
     }
   }
+
+  static async disconnectIntegration(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          error: 'Authentication required',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const { integrationId } = req.params;
+
+      if (!integrationId) {
+        res.status(400).json({
+          success: false,
+          error: 'Integration ID is required',
+          timestamp: new Date().toISOString(),
+        });
+        return;
+      }
+
+      // Disconnect the integration
+      await SupabaseService.disconnectIntegration(req.user.id, integrationId);
+
+      console.log(`✅ Integration ${integrationId} disconnected for user ${req.user.id}`);
+
+      res.json({
+        success: true,
+        data: {
+          message: 'Integration disconnected successfully',
+          integrationId,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error('❌ Error disconnecting integration:', error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to disconnect integration',
+        timestamp: new Date().toISOString(),
+      });
+    }
+  }
 }

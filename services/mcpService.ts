@@ -95,4 +95,30 @@ console.log(res,'client res')
       };
     }
   }
+
+  static async disconnectIntegration(integrationId: string): Promise<MCPResponse> {
+    try {
+      const session = await this.getSession();
+      const response = await fetch(`${this.MCP_BASE_URL}/auth/integration/${integrationId}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to disconnect integration');
+      }
+
+      return await response.json();
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to disconnect integration',
+        timestamp: new Date().toISOString(),
+      };
+    }
+  }
 }

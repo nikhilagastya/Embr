@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { GoogleAuthService } from './googleAuth';
 
 const supabaseUrl = process.env.SUPABASE_URL!;
 const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR1enRraXhuY3libHRzaXdhamlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ2NDkzNzIsImV4cCI6MjA3MDIyNTM3Mn0.5DTdKQEk7B8I1C4HmAlq4OW2bCjivOenYleKdgdkyH8';
@@ -217,7 +218,42 @@ export class SupabaseService {
     });
 
     const tokenExpiresAt = params.tokens.expiry_date ? new Date(params.tokens.expiry_date).toISOString() : null;
+    const newScopes = params.tokens.scope ? params.tokens.scope.split(' ') : provider.scopes;
 
+    // Check if integration already exists for this user and external account
+    if (params.externalAccountId) {
+      const { data: existing } = await supabaseAdmin
+        .from('user_integrations')
+        .select('id')
+        .eq('user_id', params.userId)
+        .eq('provider_id', provider.id)
+        .eq('external_account_id', params.externalAccountId)
+        .maybeSingle();
+
+      if (existing) {
+        // Update existing integration with new tokens and scopes
+        console.log(`🔄 Updating existing integration ${existing.id} with new tokens and scopes`);
+        const { error: updateError } = await supabaseAdmin
+          .from('user_integrations')
+          .update({
+            access_token: params.tokens.access_token || null,
+            refresh_token: params.tokens.refresh_token || null,
+            token_expires_at: tokenExpiresAt,
+            scopes: newScopes as any,
+            account_email: params.accountEmail || null,
+            account_name: params.accountName || null,
+            is_active: true,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existing.id);
+
+        if (updateError) throw updateError;
+        return existing.id;
+      }
+    }
+
+    // Insert new integration if no existing one found
+    console.log('➕ Creating new integration');
     const { data, error } = await supabaseAdmin
       .from('user_integrations')
       .insert({
@@ -226,7 +262,7 @@ export class SupabaseService {
         access_token: params.tokens.access_token || null,
         refresh_token: params.tokens.refresh_token || null,
         token_expires_at: tokenExpiresAt,
-        scopes: provider.scopes as any,
+        scopes: newScopes as any,
         account_email: params.accountEmail || null,
         account_name: params.accountName || null,
         external_account_id: params.externalAccountId || null,
@@ -259,6 +295,47 @@ export class SupabaseService {
     if (error) throw error;
    console.log(data,'dataaa')
     return data;
+  }
+
+  static async disconnectIntegration(userId: string, integrationId: string): Promise<void> {
+    console.log(`🔌 Disconnecting integration ${integrationId} for user ${userId}`);
+
+    // Verify the integration belongs to the user
+    const { data: integration, error: fetchError } = await supabaseAdmin
+      .from('user_integrations')
+      .select('id, account_email, access_token')
+      .eq('id', integrationId)
+      .eq('user_id', userId)
+      .single();
+
+    if (fetchError || !integration) {
+      throw new Error('Integration not found or does not belong to user');
+    }
+
+    // Optional: Revoke tokens with Google before deleting (best practice)
+    if (integration.access_token) {
+      try {
+        await GoogleAuthService.revokeToken(integration.access_token);
+        console.log(`✅ Revoked Google tokens for ${integration.account_email}`);
+      } catch (error) {
+        console.warn(`⚠️ Could not revoke tokens:`, error);
+        // Continue with deletion even if revocation fails
+      }
+    }
+
+    // Mark integration as inactive or delete it
+    const { error: deleteError } = await supabaseAdmin
+      .from('user_integrations')
+      .update({
+        is_active: false,
+        access_token: null,
+        refresh_token: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', integrationId);
+
+    if (deleteError) throw deleteError;
+    console.log(`✅ Integration ${integrationId} disconnected successfully`);
   }
 
   static async storeGoogleIntegrationFromAuth(params: {

@@ -80,4 +80,24 @@ export class GoogleAuthService {
       throw new Error("Failed to authenticate with Google");
     }
   }
+
+  static async revokeToken(accessToken: string): Promise<void> {
+    try {
+      const response = await fetch(`https://oauth2.googleapis.com/revoke?token=${accessToken}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to revoke token: ${response.statusText}`);
+      }
+
+      console.log('✅ Google token revoked successfully');
+    } catch (error) {
+      console.error('❌ Error revoking Google token:', error);
+      throw error;
+    }
+  }
 }
