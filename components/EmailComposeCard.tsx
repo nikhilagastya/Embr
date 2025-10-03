@@ -21,6 +21,7 @@ interface EmailComposeCardProps {
   originalEmailId?: string;
   threadId?: string;
   inReplyTo?: string;
+  integrationId?: string; // Account to send from
   onSent?: () => void;
 }
 
@@ -32,6 +33,7 @@ export function EmailComposeCard({
   originalEmailId,
   threadId,
   inReplyTo,
+  integrationId,
   onSent,
 }: EmailComposeCardProps) {
   const { colors } = useTheme();
@@ -41,6 +43,7 @@ export function EmailComposeCard({
   const [context, setContext] = useState('');
   const [regenerating, setRegenerating] = useState(false);
   const [sending, setSending] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
   const [showRegenerateInput, setShowRegenerateInput] = useState(false);
 
   const handleRegenerate = async () => {
@@ -109,10 +112,12 @@ export function EmailComposeCard({
         body,
         inReplyTo,
         threadId,
+        integrationId, // Pass the selected account
       });
 
       if (result.success) {
         Alert.alert('Success', 'Email sent successfully!');
+        setEmailSent(true); // Mark as sent to hide button
         onSent?.();
       } else {
         Alert.alert('Error', result.error || 'Failed to send email');
@@ -308,23 +313,37 @@ export function EmailComposeCard({
         </>
       )}
 
-      {/* Send button */}
-      <View style={styles.buttonRow}>
-        <TouchableOpacity
-          style={[styles.button, styles.sendButton, sending && styles.buttonDisabled]}
-          onPress={handleSend}
-          disabled={sending}
-        >
-          {sending ? (
-            <ActivityIndicator size="small" color="#fff" />
-          ) : (
-            <>
-              <Ionicons name="send" size={16} color="#fff" />
-              <Text style={styles.buttonText}>Send Email</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
+      {/* Send button - hide after email is sent */}
+      {!emailSent && (
+        <View style={styles.buttonRow}>
+          <TouchableOpacity
+            style={[styles.button, styles.sendButton, sending && styles.buttonDisabled]}
+            onPress={handleSend}
+            disabled={sending}
+          >
+            {sending ? (
+              <ActivityIndicator size="small" color="#fff" />
+            ) : (
+              <>
+                <Ionicons name="send" size={16} color="#fff" />
+                <Text style={styles.buttonText}>Send Email</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Show sent confirmation */}
+      {emailSent && (
+        <View style={[styles.buttonRow, { justifyContent: 'center', marginTop: 12 }]}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <Ionicons name="checkmark-circle" size={20} color="#4CAF50" />
+            <Text style={{ color: '#4CAF50', fontWeight: '600', fontSize: 14 }}>
+              Email sent successfully!
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }

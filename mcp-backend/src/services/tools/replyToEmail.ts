@@ -66,7 +66,7 @@ export const replyToEmailToolDefinition: MCPTool = {
       console.log('📧 Original email from:', from);
       console.log('📧 Subject:', subject);
 
-      // Get user's preferred AI model
+      // Get user's preferred AI model and profile
       const { data: preferencesData } = await supabase
         .from('user_preferences')
         .select('preferences')
@@ -76,11 +76,25 @@ export const replyToEmailToolDefinition: MCPTool = {
       const preferredModel = preferencesData?.preferences?.assistantBehavior?.preferred_model || 'gemini';
       const aiService = new AIService(preferredModel);
 
+      const userName = preferencesData?.preferences?.personalInfo?.name || 'User';
+      const userEmail = preferencesData?.preferences?.personalInfo?.email || '';
+
+      // Get current date for email context
+      const currentDate = new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+
       // Generate reply using AI
       const tone = params.tone || 'professional';
-      const prompt = `You are an email assistant helping to compose professional email replies.
+      const prompt = `You are an expert email writer. Generate a COMPLETE, FINAL, READY-TO-SEND email reply.
 
-Task: Write a reply to the following email.
+Email Details:
+From: ${userName}${userEmail ? ` <${userEmail}>` : ''}
+Date: ${currentDate}
+Subject: ${subject.startsWith('Re: ') ? subject : `Re: ${subject}`}
 
 Original Email:
 From: ${from}
@@ -90,16 +104,37 @@ Date: ${date}
 Message:
 ${cleanBody.substring(0, 2000)}
 
-Reply Requirements:
-- Tone: ${tone}
-${params.context ? `- Additional context: ${params.context}` : ''}
-- Generate only the email body text (no subject line)
-- Be concise and directly address the points in the original email
-- Use a professional greeting and closing
+CRITICAL REQUIREMENTS:
+1. This is the FINAL reply - include ALL necessary details
+2. Add proper greeting (Dear [Name], Hi [Name], Hello, etc.)
+3. Write the complete message body with:
+   - Direct response to points in the original email
+   - All relevant details (dates, names, specifics)
+   - Clear action items or next steps if applicable
+   - Proper transitions between points
+4. Include professional closing:
+   - Closing phrase (Best regards, Sincerely, Thanks, etc.)
+   - Sender name: ${userName}
+5. Tone: ${tone}
+${params.context ? `6. Additional context to include: ${params.context}` : ''}
+7. Make it sound natural and human, not robotic
 
-Reply:`;
+Output format (MUST follow exactly):
+SUBJECT: ${subject.startsWith('Re: ') ? subject : `Re: ${subject}`}
 
-      const replyContent = await aiService['generateContent'](prompt);
+BODY:
+[Complete reply with greeting, body, and closing signature]
+
+Generate the complete, final reply now:`;
+
+      const generatedContent = await aiService['generateContent'](prompt);
+
+      // Parse the generated content
+      const subjectMatch = generatedContent.match(/SUBJECT:\s*(.+?)(?:\n|$)/i);
+      const bodyMatch = generatedContent.match(/BODY:\s*([\s\S]+)/i);
+
+      const generatedSubject = subjectMatch ? subjectMatch[1].trim() : (subject.startsWith('Re: ') ? subject : `Re: ${subject}`);
+      const generatedBody = bodyMatch ? bodyMatch[1].trim() : generatedContent;
 
       console.log('✅ Reply generated successfully');
 
@@ -112,9 +147,9 @@ Reply:`;
           originalSubject: subject,
           originalFrom: from,
           originalDate: date,
-          replySubject: subject.startsWith('Re: ') ? subject : `Re: ${subject}`,
+          replySubject: generatedSubject,
           replyTo: from,
-          replyBody: replyContent,
+          replyBody: generatedBody,
           messageId, // For threading
           generatedAt: new Date().toISOString(),
         },

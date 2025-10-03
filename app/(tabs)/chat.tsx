@@ -1337,6 +1337,7 @@ useEffect(() => {
             originalEmailId={composeData.originalEmailId}
             threadId={composeData.threadId}
             inReplyTo={composeData.inReplyTo}
+            integrationId={selectedIntegrationId || composeData.integrationId}
             onSent={() => {
               // Optionally refresh email list or show confirmation
             }}

@@ -11,6 +11,7 @@ interface SendEmailParams {
   inReplyTo?: string; // Message-ID of email being replied to (for threading)
   threadId?: string; // Thread ID for reply threading
   isHtml?: boolean; // Whether body is HTML (default: false)
+  integrationId?: string; // Specific integration ID to use for sending (optional)
 }
 
 export const sendEmailToolDefinition: MCPTool = {
@@ -44,7 +45,8 @@ export const sendEmailToolDefinition: MCPTool = {
       }
 
       // Get authenticated Gmail client
-      const auth = await GoogleAuthService.getAuthenticatedClient(userId);
+      // If integrationId is provided, use that specific account
+      const auth = await GoogleAuthService.getAuthenticatedClient(userId, params.integrationId);
       const gmail = google.gmail({ version: 'v1', auth });
 
       // Build email headers
