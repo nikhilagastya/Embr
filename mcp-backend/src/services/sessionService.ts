@@ -1,15 +1,18 @@
 import { supabase } from './supabase';
-import { 
-  Session, 
-  Message, 
-  ToolCall, 
-  ConversationContext, 
-  SessionCreateRequest, 
-  SessionUpdateRequest, 
+import {
+  Session,
+  Message,
+  ToolCall,
+  ConversationContext,
+  SessionCreateRequest,
+  SessionUpdateRequest,
   MessageCreateRequest,
   SessionWithStats
 } from '../types/session';
 import { TitleGenerator } from '../utils/titleGenerator';
+import { memoryExtractionService } from './memory/memoryExtractionService';
+import { entityRecognitionService } from './memory/entityRecognitionService';
+import { messageEmbeddingService } from './memory/messageEmbeddingService';
 
 export class SessionService {
   
@@ -145,6 +148,60 @@ export class SessionService {
 
     // Update session's updated_at timestamp
     await this.touchSession(message.session_id);
+
+    // 🧠 AUTOMATIC MEMORY EXTRACTION (async, non-blocking)
+    // Extract facts, entities, and store message embeddings in the background
+    if (data) {
+      // Get user_id from session
+      const session = await supabase
+        .from('sessions')
+        .select('user_id')
+        .eq('id', message.session_id)
+        .single();
+
+      if (session.data?.user_id) {
+        // Run all memory operations in parallel, non-blocking
+        Promise.all([
+          // 1. Store message embedding (for ALL messages - user and assistant)
+          messageEmbeddingService.storeMessageEmbedding({
+            userId: session.data.user_id,
+            sessionId: message.session_id,
+            messageId: data.id,
+            content: message.content,
+            role: message.role,
+            metadata: message.metadata,
+          }).catch(err => {
+            console.error('⚠️ Background message embedding storage failed (non-critical):', err);
+          }),
+
+          // 2. Extract facts (ONLY from user messages)
+          message.role === 'user'
+            ? memoryExtractionService.processMessage(
+                session.data.user_id,
+                message.content,
+                message.role
+              ).catch(err => {
+                console.error('⚠️ Background fact extraction failed (non-critical):', err);
+              })
+            : Promise.resolve(),
+
+          // 3. Extract entities (ONLY from user messages)
+          message.role === 'user'
+            ? entityRecognitionService.processMessage(
+                session.data.user_id,
+                message.content,
+                message.role
+              ).catch(err => {
+                console.error('⚠️ Background entity extraction failed (non-critical):', err);
+              })
+            : Promise.resolve(),
+        ]).then(() => {
+          console.log('✅ Background memory extraction completed for message');
+        }).catch(() => {
+          // Silently fail - memory extraction is best-effort
+        });
+      }
+    }
 
     return data;
   }

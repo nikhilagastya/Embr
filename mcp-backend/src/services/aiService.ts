@@ -4,6 +4,7 @@ import { AIToolMetadata, AIToolSelection, AIResponse, UserContext, DeeplinkActio
 import { MCPToolRegistry } from './mcpToolRegistry';
 import { SessionService } from './sessionService';
 import { supabase } from './supabase';
+import { ragOrchestrator, RAGContext } from './rag/ragOrchestrator';
 
 export type AIModelType = 'gemini' | 'gpt-4';
 
@@ -237,8 +238,20 @@ export class AIService {
         enrichedContext = await this.enrichContextWithPreferences(context, userId);
       }
 
-      // Step 0.5: Check for deeplink intent FIRST (before tool selection)
-      const deeplinkIntent = await this.detectDeeplinkIntent(enrichedContext.query);
+      // Step 0.5: RAG Context Retrieval (parallel with deeplink check for speed)
+      const [deeplinkIntent, ragContext] = await Promise.all([
+        this.detectDeeplinkIntent(enrichedContext.query),
+        ragOrchestrator.processQueryWithRAG(
+          userId,
+          enrichedContext.query,
+          enrichedContext.sessionId || '',
+          integrationId
+        ).catch(error => {
+          console.error('⚠️ RAG retrieval failed, continuing without memory:', error);
+          return null; // Graceful degradation
+        })
+      ]);
+
       if (deeplinkIntent.isDeepLinkIntent && deeplinkIntent.confidence >= 0.7) {
         return {
           success: true,
@@ -250,6 +263,9 @@ export class AIService {
           deeplinkAction: deeplinkIntent.action // New field for frontend
         };
       }
+
+      // Attach RAG context to enriched context for use in tool selection and response generation
+      (enrichedContext as any).ragContext = ragContext;
 
       // Step 1: Analyze query and select tool
       const toolSelection = await this.selectTool(enrichedContext, userId);
@@ -322,7 +338,6 @@ export class AIService {
   public async selectTool(context: UserContext, userId?: string): Promise<AIToolSelection | null> {
     const availableTools = this.toolRegistry.getAllToolMetadata();
     
-    console.log(availableTools,'memememo');
 
     // Get conversation context if sessionId is provided
     let conversationContext = '';
@@ -337,14 +352,35 @@ export class AIService {
         console.warn('⚠️ Could not fetch conversation context:', error);
       }
     }
+
+    // Build RAG memory context if available
+    const ragContext = (context as any).ragContext as RAGContext | null;
+    let memoryContext = '';
+    if (ragContext) {
+      memoryContext = `
+
+=== USER MEMORY (Retrieved from past conversations) ===
+Strategy: ${ragContext.retrievalMethod} | Latency: ${ragContext.latency.toFixed(0)}ms
+
+User Facts & Preferences:
+${ragContext.relevantFacts.slice(0, 8).map(f => `  • ${f}`).join('\n') || '  (none)'}
+
+Active Entities: ${ragContext.entities.slice(0, 10).join(', ') || '(none)'}
+
+Recent Messages:
+${ragContext.recentMessages.slice(0, 3).map((m, i) => `  ${i + 1}. ${m.substring(0, 100)}`).join('\n') || '  (none)'}
+=== END MEMORY ===
+`;
+    }
+
     const prompt = `
     You are an intelligent assistant with advanced capabilities including file management, document processing, Google Drive integration, and productivity tools.
-    
+
     Available Tools:
     ${this.formatToolsForPrompt(availableTools)}
-    
+
     User Query: "${context.query}"
-    Timestamp: ${context.timestamp}${conversationContext}
+    Timestamp: ${context.timestamp}${conversationContext}${memoryContext}
     Enriched Context Preferences: ${JSON.stringify(context)}
     
     Your task:
@@ -688,12 +724,24 @@ export class AIService {
       try {
         const contextData = await SessionService.getConversationContext(context.sessionId, userId, 3);
         if (contextData.messages.length > 0) {
-          conversationContext = '\n\nConversation History (last 3 messages):\n' + 
+          conversationContext = '\n\nConversation History (last 3 messages):\n' +
             contextData.messages.map(msg => `${msg.role}: ${msg.content.substring(0, 100)}${msg.content.length > 100 ? '...' : ''}`).join('\n');
         }
       } catch (error) {
         console.warn('⚠️ Could not fetch conversation context for response generation:', error);
       }
+    }
+
+    // Build RAG memory context if available
+    const ragContext = (context as any).ragContext as RAGContext | null;
+    let memoryContext = '';
+    if (ragContext && ragContext.relevantFacts.length > 0) {
+      memoryContext = `
+
+User Memory Context:
+${ragContext.relevantFacts.slice(0, 5).map(f => `  • ${f}`).join('\n')}
+${ragContext.entities.length > 0 ? `\nRelated entities: ${ragContext.entities.slice(0, 5).join(', ')}` : ''}
+`;
     }
 
     // Build personalization context
@@ -707,7 +755,7 @@ export class AIService {
     You are a smart, concise AI assistant. Provide direct, helpful answers.
 
     Query: "${context.query}"
-    Data: ${JSON.stringify(toolResult.data, null, 2)}${conversationContext}
+    Data: ${JSON.stringify(toolResult.data, null, 2)}${conversationContext}${memoryContext}
 
     ${personalizationPrompt}
 

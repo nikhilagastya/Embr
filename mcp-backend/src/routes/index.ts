@@ -7,6 +7,7 @@ import streamingRoutes from './streaming';
 import externalMcpRoutes from './externalMcp';
 import conversationRoutes from './conversation';
 import userPreferencesRoutes from './userPreferences';
+import memoryRoutes from './memory';
 
 const router = express.Router();
 
@@ -40,6 +41,7 @@ router.get('/', (req, res) => {
         streaming: '/api/streaming/*',
         conversation: '/api/conversation/*',
         'user-preferences': '/api/user/*',
+        memory: '/api/memory/*',
         health: '/api/health',
       },
     },
@@ -56,5 +58,6 @@ router.use('/sessions', sessionRoutes);
 router.use('/streaming', streamingRoutes);
 router.use('/conversation', conversationRoutes);
 router.use('/user', userPreferencesRoutes);
+router.use('/memory', memoryRoutes);
 
 export default router;
