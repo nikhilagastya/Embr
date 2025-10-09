@@ -162,17 +162,19 @@ export class SessionService {
       if (session.data?.user_id) {
         // Run all memory operations in parallel, non-blocking
         Promise.all([
-          // 1. Store message embedding (for ALL messages - user and assistant)
-          messageEmbeddingService.storeMessageEmbedding({
-            userId: session.data.user_id,
-            sessionId: message.session_id,
-            messageId: data.id,
-            content: message.content,
-            role: message.role,
-            metadata: message.metadata,
-          }).catch(err => {
-            console.error('⚠️ Background message embedding storage failed (non-critical):', err);
-          }),
+          // 1. Store message embedding (for user and assistant messages only)
+          (message.role === 'user' || message.role === 'assistant')
+            ? messageEmbeddingService.storeMessageEmbedding({
+                userId: session.data.user_id,
+                sessionId: message.session_id,
+                messageId: data.id,
+                content: message.content,
+                role: message.role,
+                metadata: message.metadata,
+              }).catch(err => {
+                console.error('⚠️ Background message embedding storage failed (non-critical):', err);
+              })
+            : Promise.resolve(),
 
           // 2. Extract facts (ONLY from user messages)
           message.role === 'user'

@@ -118,6 +118,16 @@ export default function TabLayout() {
       }}
     >
       <Tabs.Screen
+        name="briefing"
+        options={{
+          title: 'Briefing',
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="sunny-outline" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="chat"
         options={{
           title: 'Chat',
@@ -134,6 +144,26 @@ export default function TabLayout() {
           headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="mail-outline" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="meetings"
+        options={{
+          title: 'Meetings',
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="calendar-outline" color={color} size={size} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="knowledge"
+        options={{
+          title: 'Knowledge',
+          headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="git-network-outline" color={color} size={size} />
           ),
         }}
       />

@@ -7,6 +7,23 @@ import { messageEmbeddingService } from '../services/memory/messageEmbeddingServ
 
 const router = express.Router();
 
+// Helper functions
+function groupByCategory(facts: any[]): Record<string, number> {
+  return facts.reduce((acc: Record<string, number>, fact: any) => {
+    const category = fact.category || 'uncategorized';
+    acc[category] = (acc[category] || 0) + 1;
+    return acc;
+  }, {});
+}
+
+function groupByType(entities: any[]): Record<string, number> {
+  return entities.reduce((acc: Record<string, number>, entity: any) => {
+    const type = entity.entity_type || 'unknown';
+    acc[type] = (acc[type] || 0) + 1;
+    return acc;
+  }, {});
+}
+
 /**
  * Get all stored facts for the current user
  * GET /api/memory/facts
@@ -379,11 +396,11 @@ router.get('/stats', authenticateToken, async (req: AuthenticatedRequest, res) =
       data: {
         facts: {
           total: facts.length,
-          byCategory: this.groupByCategory(facts),
+          byCategory: groupByCategory(facts),
         },
         entities: {
           total: entities.length,
-          byType: this.groupByType(entities),
+          byType: groupByType(entities),
         },
         messageEmbeddings: {
           total: embeddingCount,
@@ -399,22 +416,5 @@ router.get('/stats', authenticateToken, async (req: AuthenticatedRequest, res) =
     });
   }
 });
-
-// Helper functions
-function groupByCategory(facts: any[]) {
-  const grouped: Record<string, number> = {};
-  facts.forEach(fact => {
-    grouped[fact.category] = (grouped[fact.category] || 0) + 1;
-  });
-  return grouped;
-}
-
-function groupByType(entities: any[]) {
-  const grouped: Record<string, number> = {};
-  entities.forEach(entity => {
-    grouped[entity.entity_type] = (grouped[entity.entity_type] || 0) + 1;
-  });
-  return grouped;
-}
 
 export default router;

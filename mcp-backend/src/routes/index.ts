@@ -8,6 +8,10 @@ import externalMcpRoutes from './externalMcp';
 import conversationRoutes from './conversation';
 import userPreferencesRoutes from './userPreferences';
 import memoryRoutes from './memory';
+import briefingRoutes from './briefing';
+import emailRoutes from './email';
+import meetingRoutes from './meeting';
+import knowledgeGraphRoutes from './knowledgeGraph';
 
 const router = express.Router();
 
@@ -42,6 +46,10 @@ router.get('/', (req, res) => {
         conversation: '/api/conversation/*',
         'user-preferences': '/api/user/*',
         memory: '/api/memory/*',
+        briefing: '/api/briefing/*',
+        email: '/api/email/*',
+        meeting: '/api/meeting/*',
+        'knowledge-graph': '/api/knowledge-graph/*',
         health: '/api/health',
       },
     },
@@ -59,5 +67,9 @@ router.use('/streaming', streamingRoutes);
 router.use('/conversation', conversationRoutes);
 router.use('/user', userPreferencesRoutes);
 router.use('/memory', memoryRoutes);
+router.use('/briefing', briefingRoutes);
+router.use('/email', emailRoutes);
+router.use('/meeting', meetingRoutes);
+router.use('/knowledge-graph', knowledgeGraphRoutes);
 
 export default router;

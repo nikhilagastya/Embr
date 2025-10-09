@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import crypto from 'crypto';
+import * as crypto from 'crypto';
 
 /**
  * High-performance Gemini Embedding Service
