@@ -6,15 +6,15 @@ import { getLastTenMailsToolDefinition } from './tools/getLastTenMails';
 import { createCalendarEventToolDefinition } from './tools/createCalendarEvent';
 import { crawlPageToolDefinition } from './tools/crawlPage';
 import { searchWebToolDefinition } from './tools/searchWeb';
-import { 
-  readFileToolDefinition, 
-  writeFileToolDefinition, 
-  listDirectoryToolDefinition 
+import {
+  readFileToolDefinition,
+  writeFileToolDefinition,
+  listDirectoryToolDefinition
 } from './tools/fileSystemTools';
-import { 
-  searchGoogleDriveToolDefinition, 
-  getGoogleDriveFileToolDefinition, 
-  createGoogleDriveFileToolDefinition 
+import {
+  searchGoogleDriveToolDefinition,
+  getGoogleDriveFileToolDefinition,
+  createGoogleDriveFileToolDefinition
 } from './tools/googleDriveTools';
 import {
   processDocumentToolDefinition,
@@ -30,13 +30,16 @@ import {
 import {
   sendEmailToolDefinition
 } from './tools/sendEmail';
+import { ExternalMCPConnector } from './externalMcpConnector';
 
 export class MCPToolRegistry {
   private static instance: MCPToolRegistry;
   private tools = new Map<string, MCPTool>();
   private metadata = new Map<string, AIToolMetadata>();
+  private externalConnector: ExternalMCPConnector;
 
   private constructor() {
+    this.externalConnector = ExternalMCPConnector.getInstance();
     this.registerDefaultTools();
   }
 
@@ -893,16 +896,24 @@ export class MCPToolRegistry {
   }
 
   // New AI-enabled methods
-  getTool(name: string): MCPTool | undefined {
-    return this.tools.get(name);
+  async getTool(name: string): Promise<MCPTool | undefined> {
+    // Check internal tools first
+    const internalTool = this.tools.get(name);
+    if (internalTool) return internalTool;
+
+    // Check external tools
+    const externalTools = await this.externalConnector.getAllExternalTools();
+    return externalTools.find(t => t.name === name);
   }
 
   getToolMetadata(name: string): AIToolMetadata | undefined {
     return this.metadata.get(name);
   }
 
-  getAllToolMetadata(): AIToolMetadata[] {
-    return Array.from(this.metadata.values());
+  async getAllToolMetadata(): Promise<AIToolMetadata[]> {
+    const internalMetadata = Array.from(this.metadata.values());
+    const externalMetadata = await this.externalConnector.getAllExternalToolMetadata();
+    return [...internalMetadata, ...Object.values(externalMetadata)];
   }
 
   getToolsByCategory(category: string): AIToolMetadata[] {

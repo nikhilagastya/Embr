@@ -1,0 +1,25 @@
+{
+  "server": {
+    "port": 3002,
+    "host": "localhost"
+  },
+  "browser": {
+    "type": "chromium",
+    "headless": true,
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "timeout": 30000,
+    "args": [
+      "--disable-blink-features=AutomationControlled",
+      "--disable-dev-shm-usage"
+    ]
+  },
+  "screenshots": {
+    "enabled": true,
+    "path": "./screenshots",
+    "format": "png",
+    "quality": 80
+  }
+}

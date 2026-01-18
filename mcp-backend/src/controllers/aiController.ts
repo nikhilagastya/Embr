@@ -113,7 +113,7 @@ export class AIController {
   static async getAvailableTools(req: Request, res: Response): Promise<void> {
     try {
       const registry = MCPToolRegistry.getInstance();
-      const tools = registry.getAllToolMetadata();
+      const tools = await registry.getAllToolMetadata();
 
       res.json({
         success: true,

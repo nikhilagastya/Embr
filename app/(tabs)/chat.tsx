@@ -35,6 +35,7 @@ import { DocumentCreationModal } from '../../components/DocumentCreationModal';
 import { EmailComposerModal } from '../../components/EmailComposerModal';
 import { EmailCard } from '../../components/EmailCard';
 import { EmailComposeCard } from '../../components/EmailComposeCard';
+import { BrowserAutomationCard } from '../../components/BrowserAutomationCard';
 import { AppModeService, AppMode } from '../../services/appModeService';
 import { useTheme } from '../../contexts/ThemeContext';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -1323,6 +1324,32 @@ useEffect(() => {
     const isDocument = item.type === 'document';
     const isEmail = item.type === 'email';
     const isEmailCompose = item.type === 'emailCompose';
+    const isBrowserAutomation = item.type === 'automation' || item.metadata?.toolName?.startsWith('browser_');
+
+    // Handle browser automation messages
+    if (isBrowserAutomation && item.metadata?.toolName) {
+      return (
+        <View style={[styles.messageContainer, styles.assistantMessage]}>
+          <BrowserAutomationCard
+            tool={item.metadata.toolName}
+            status={item.metadata.status || 'success'}
+            url={item.metadata.url}
+            data={item.metadata.toolData?.data}
+            error={item.metadata.error}
+            onRetry={() => {
+              // TODO: Implement retry logic
+              console.log('Retry browser automation');
+            }}
+          />
+          <Text style={styles.timestamp}>
+            {new Date(item.timestamp).toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit'
+            })}
+          </Text>
+        </View>
+      );
+    }
 
     // Handle email compose messages
     if (isEmailCompose && item.metadata?.emailComposeData) {

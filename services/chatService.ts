@@ -632,6 +632,19 @@ export class ChatService {
                     }
                   }
                 ));
+              } else if (aiResponse.data.toolUsed && aiResponse.data.toolUsed.startsWith('browser_')) {
+                // Browser automation - show automation card with results
+                responses.push(this.createMessage(
+                  'automation',
+                  aiResponse.data.response || 'Browser action completed.',
+                  {
+                    toolName: aiResponse.data.toolUsed,
+                    status: aiResponse.success ? 'success' : 'error',
+                    url: aiResponse.data.rawData?.data?.url || aiResponse.data.rawData?.data?.currentUrl,
+                    toolData: aiResponse.data.rawData,
+                    error: !aiResponse.success ? aiResponse.error : undefined
+                  }
+                ));
               } else {
                 // Regular AI response without deeplink
                 responses.push(this.createMessage(

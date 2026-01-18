@@ -336,7 +336,7 @@ export class AIService {
    * Analyze user query and select the best tool with conversation context
    */
   public async selectTool(context: UserContext, userId?: string): Promise<AIToolSelection | null> {
-    const availableTools = this.toolRegistry.getAllToolMetadata();
+    const availableTools = await this.toolRegistry.getAllToolMetadata();
     
 
     // Get conversation context if sessionId is provided
@@ -374,7 +374,7 @@ ${ragContext.recentMessages.slice(0, 3).map((m, i) => `  ${i + 1}. ${m.substring
     }
 
     const prompt = `
-    You are an intelligent assistant with advanced capabilities including file management, document processing, Google Drive integration, and productivity tools.
+    You are an intelligent assistant with advanced capabilities including file management, document processing, Google Drive integration, productivity tools, and web browser automation.
 
     Available Tools:
     ${this.formatToolsForPrompt(availableTools)}
@@ -382,19 +382,29 @@ ${ragContext.recentMessages.slice(0, 3).map((m, i) => `  ${i + 1}. ${m.substring
     User Query: "${context.query}"
     Timestamp: ${context.timestamp}${conversationContext}${memoryContext}
     Enriched Context Preferences: ${JSON.stringify(context)}
-    
+
     Your task:
     1. Decide if the query should be handled by a tool or directly answered by Gemini.
     2. If a tool is best, pick the correct one and extract the required parameters.
     3. For real-time data (weather, news, stock prices, movie times, etc.) ALWAYS use searchWeb first.
     4. If the user mentions or asks about a specific website/URL, use crawlPage to get current content.
     5. For file operations, document processing, or Google Drive actions, use the appropriate tools.
-    6. If no tool matches but Gemini can generate a useful answer, provide that as "geminiOutput".
+    6. **For browser automation tasks** (navigating websites, clicking buttons, filling forms, taking screenshots):
+       - Use browser_navigate to go to websites
+       - Use browser_click to click elements
+       - Use browser_fill to fill input fields
+       - Use browser_screenshot to capture page images
+       - Use browser_evaluate to run JavaScript
+       - Use browser_get_text to extract content
+       - Use browser_wait_for_selector to wait for elements
+       - You can chain multiple browser actions by selecting the first action - the system will handle multi-step workflows
+       - Example: "Go to google.com and search for cats" → use browser_navigate first
+    7. If no tool matches but Gemini can generate a useful answer, provide that as "geminiOutput".
        - When generating Gemini output, also integrate **enriched user context** (preferences, personalization, metadata, assistant behavior, etc.) if it has any relation to the query.
        - Example: If user asks "what do you know about me", check personalization, preferences, and context data to construct the response.
-    7. Always classify the response into a category.
-    8. Indicate if Gemini's output can safely be shown to the user with a boolean flag.
-    
+    8. Always classify the response into a category.
+    9. Indicate if Gemini's output can safely be shown to the user with a boolean flag.
+
     Respond in **valid JSON**:
     {
       "tool": "toolName or null",
@@ -402,7 +412,7 @@ ${ragContext.recentMessages.slice(0, 3).map((m, i) => `  ${i + 1}. ${m.substring
       "parameters": { "only include parameters explicitly mentioned by user" },
       "reasoning": "why this choice was made",
       "geminiOutput": "text or null",
-      "category": "general | calendar | email | files | documents | drive | search | analysis | creation",
+      "category": "general | calendar | email | files | documents | drive | search | analysis | creation | automation",
       "canUseGemini": true/false
     }
     
@@ -472,7 +482,7 @@ ${ragContext.recentMessages.slice(0, 3).map((m, i) => `  ${i + 1}. ${m.substring
     userId: string,
     integrationId?: string
   ): Promise<any> {
-    const tool = this.toolRegistry.getTool(selection.tool);
+    const tool = await this.toolRegistry.getTool(selection.tool);
     if (!tool) {
       throw new Error(`Tool ${selection.tool} not found`);
     }
@@ -884,8 +894,8 @@ ${ragContext.entities.length > 0 ? `\nRelated entities: ${ragContext.entities.sl
       
       // 1. Enhanced SearchWeb -> Multi-CrawlPage chaining
       if (firstSelection.tool === 'searchWeb' && firstResult.data.results) {
-        
-        const crawlTool = this.toolRegistry.getTool('crawlPage');
+
+        const crawlTool = await this.toolRegistry.getTool('crawlPage');
         if (crawlTool) {
           const results = firstResult.data.results;
           const crawledContent: any[] = [];
@@ -1000,7 +1010,7 @@ ${ragContext.entities.length > 0 ? `\nRelated entities: ${ragContext.entities.sl
         }
         
         // Create the document
-        const createDocTool = this.toolRegistry.getTool('createDocument');
+        const createDocTool = await this.toolRegistry.getTool('createDocument');
         if (createDocTool && content) {
           const docResult = await createDocTool.execute(userId, {
             title,
@@ -1024,8 +1034,8 @@ ${ragContext.entities.length > 0 ? `\nRelated entities: ${ragContext.entities.sl
       
       // 3. Generated Content -> Save Document chaining  
       if (firstSelection.tool === 'generateContentWithAI' && firstResult.data) {
-        
-        const createDocTool = this.toolRegistry.getTool('createDocument');
+
+        const createDocTool = await this.toolRegistry.getTool('createDocument');
         if (createDocTool) {
           const title = `Generated Content - ${new Date().toLocaleDateString()}`;
           const content = firstResult.data.content || firstResult.data.text || '';
@@ -1052,8 +1062,8 @@ ${ragContext.entities.length > 0 ? `\nRelated entities: ${ragContext.entities.sl
       
       // 4. Document Processing -> Summary Document chaining
       if (firstSelection.tool === 'processDocument' && firstResult.data) {
-        
-        const createDocTool = this.toolRegistry.getTool('createDocument');
+
+        const createDocTool = await this.toolRegistry.getTool('createDocument');
         if (createDocTool && firstResult.data.summary) {
           const title = `Document Summary - ${new Date().toLocaleDateString()}`;
           const content = `# Document Summary\n\n**Original:** ${firstResult.data.fileName || 'Unknown'}\n\n**Summary:**\n${firstResult.data.summary}\n\n**Key Points:**\n${firstResult.data.keyPoints?.map((point: string) => `- ${point}`).join('\n') || 'None extracted'}`;

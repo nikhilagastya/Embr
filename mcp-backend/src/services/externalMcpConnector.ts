@@ -171,7 +171,7 @@ export class ExternalMCPConnector {
       const data = await fetchJSON<ExternalToolResponse>(url, { method: 'GET', headers, timeoutMs: 10_000 });
 
       const tools: MCPTool[] = (data?.tools ?? []).map((externalTool) => ({
-        name: `${server.name}_${externalTool.name}`,
+        name: externalTool.name, // Use original name without server prefix
         description: externalTool.description,
         execute: async (userId: string, params?: any): Promise<MCPToolResponse> =>
           this.executeExternalTool(serverId, externalTool.name, userId, params),
@@ -203,7 +203,7 @@ export class ExternalMCPConnector {
 
       const metadata: Record<string, AIToolMetadata> = {};
       for (const externalTool of data?.tools ?? []) {
-        const toolName = `${server.name}_${externalTool.name}`;
+        const toolName = externalTool.name; // Use original name without server prefix
         metadata[toolName] = {
           name: toolName,
           description: externalTool.description,

@@ -6,9 +6,12 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import { spawn, ChildProcess } from 'child_process';
+import path from 'path';
 import routes from './routes';
 import { registerAllTools } from './services/tools';
 import { AIController } from './controllers/aiController';
+import { MCPServerManager } from './services/mcpServerManager';
 
 // Validate required environment variables
 const requiredEnvVars = [
@@ -29,6 +32,9 @@ for (const envVar of requiredEnvVars) {
 // Create Express app
 const app = express();
 const PORT = process.env.PORT || 3001;
+
+// Playwright server process
+let playwrightProcess: ChildProcess | null = null;
 
 // Security middleware - configure for development
 app.use(helmet({
@@ -88,6 +94,40 @@ app.use(morgan(process.env.NODE_ENV === 'development' ? 'dev' : 'combined'));
 console.log('Registering MCP tools...');
 registerAllTools();
 
+// Start Playwright MCP Server
+console.log('🎭 Starting Playwright MCP Server...');
+const playwrightServerPath = path.join(__dirname, '../playwright-server/index.js');
+playwrightProcess = spawn('node', [playwrightServerPath], {
+  stdio: 'inherit',
+  cwd: path.join(__dirname, '../playwright-server')
+});
+
+playwrightProcess.on('error', (error) => {
+  console.error('❌ Failed to start Playwright server:', error);
+});
+
+playwrightProcess.on('exit', (code, signal) => {
+  if (code !== 0) {
+    console.warn(`⚠️ Playwright server exited with code ${code}, signal ${signal}`);
+  }
+});
+
+// Register Playwright as external MCP server (with delay for server startup)
+setTimeout(async () => {
+  try {
+    const serverManager = MCPServerManager.getInstance();
+    await serverManager.addExternalServer({
+      name: 'playwright',
+      host: 'localhost',
+      port: 3002,
+      description: 'Browser automation with Playwright'
+    });
+    console.log('✅ Playwright MCP server registered successfully');
+  } catch (error: any) {
+    console.error('❌ Failed to register Playwright server:', error.message);
+  }
+}, 2000);
+
 // Initialize AI Service (optional - will disable AI features if GEMINI_API_KEY is missing)
 console.log('Initializing AI Service...');
 AIController.initializeAI().catch(error => {
@@ -115,6 +155,23 @@ app.use((error: any, req: express.Request, res: express.Response, next: express.
 //     timestamp: new Date().toISOString(),
 //   });
 // });
+
+// Graceful shutdown handler
+const gracefulShutdown = async () => {
+  console.log('\n🛑 Shutting down gracefully...');
+
+  // Close Playwright server
+  if (playwrightProcess) {
+    console.log('🎭 Stopping Playwright server...');
+    playwrightProcess.kill('SIGTERM');
+    playwrightProcess = null;
+  }
+
+  process.exit(0);
+};
+
+process.on('SIGTERM', gracefulShutdown);
+process.on('SIGINT', gracefulShutdown);
 
 // Start server
 app.listen(PORT, () => {
